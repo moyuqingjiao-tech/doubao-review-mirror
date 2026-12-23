@@ -1,4 +1,4 @@
-"""log_split 的测试：覆盖空行、非日期行、小写级别、子串误匹配与句柄释放。"""
+"""log_split 的测试：覆盖空行、非日期行、假日期、小写级别、正文误匹配、句柄释放。"""
 
 import os
 import tempfile
@@ -14,9 +14,11 @@ SAMPLE = """2026-12-20 10:00:01 INFO start
 DIRTY = """2026-12-20 10:00:01 INFO start
 2026-12-20 10:00:02 error lowercase boom
 2026-12-20 10:00:03 NOTE this is NOTERROR text
+2026-99-99 10:00:00 ERROR fake date
 
 2026-12-21 09:00:00 WARN slow
 short line
+2026-12-21 09:00:02 INFO body mentions ERROR but level is INFO
 """
 
 
@@ -36,22 +38,19 @@ def test_split_and_count():
         assert stats["ERROR"] == 2, f"ERROR 应为 2，实际 {stats}"
         assert stats["WARN"] == 1, f"WARN 应为 1，实际 {stats}"
         assert stats["INFO"] == 1, f"INFO 应为 1，实际 {stats}"
-        assert skipped == 0, f"规整样本不应跳过任何行，实际 {skipped}"
-
-        names = sorted(os.listdir(out))
-        assert names == ["20261220.log", "20261221.log"], f"按天切分不符：{names}"
+        assert skipped == 0, f"规整样本不应跳过，实际 {skipped}"
+        assert sorted(os.listdir(out)) == ["20261220.log", "20261221.log"]
 
 
 def test_dirty_lines_skipped_not_crashing():
     with tempfile.TemporaryDirectory() as tmp:
         src = _write(tmp, "dirty.log", DIRTY)
         out = os.path.join(tmp, "out")
-        stats, skipped = split_by_day(src, out)  # 旧实现会在这里 OSError
+        stats, skipped = split_by_day(src, out)  # 旧实现会在空行处 OSError
 
-        assert skipped == 2, f"空行与 short line 应被跳过，实际 {skipped}"
+        assert skipped == 3, f"空行 / short line / 假日期 应跳过 3 行，实际 {skipped}"
         names = sorted(os.listdir(out))
         assert names == ["20261220.log", "20261221.log"], f"不应产生怪异文件名：{names}"
-        assert not any(n.startswith(".") or n.startswith("\n") for n in names), names
 
 
 def test_lowercase_level_counted():
@@ -61,12 +60,22 @@ def test_lowercase_level_counted():
         assert stats.get("ERROR") == 1, f"小写 error 应计入 ERROR，实际 {stats}"
 
 
-def test_substring_not_miscounted():
+def test_body_keyword_not_miscounted():
     with tempfile.TemporaryDirectory() as tmp:
         src = _write(tmp, "dirty.log", DIRTY)
         stats, _ = split_by_day(src, os.path.join(tmp, "out"))
-        # 该行含 "NOTERROR"，按旧实现的子串匹配会多算 1 次
-        assert stats.get("ERROR") == 1, f"NOTERROR 不应计入 ERROR，实际 {stats}"
+        # 该行级别是 INFO，正文里出现 ERROR 不应让它变成 ERROR
+        assert stats.get("INFO") == 2, f"INFO 应为 2（start 行 + 正文含 ERROR 那行），实际 {stats}"
+        assert stats.get("ERROR") == 1, f"ERROR 只应有 1 条，实际 {stats}"
+
+
+def test_fake_date_rejected():
+    with tempfile.TemporaryDirectory() as tmp:
+        src = _write(tmp, "fake.log", "2026-99-99 10:00:00 ERROR x\n2026-02-30 10:00:00 ERROR y\n2026-12-20 10:00:00 ERROR z\n")
+        out = os.path.join(tmp, "out")
+        stats, skipped = split_by_day(src, out)
+        assert skipped == 2, f"假日期应跳过 2 行，实际 {skipped}"
+        assert sorted(os.listdir(out)) == ["20261220.log"], os.listdir(out)
 
 
 def test_handles_released():
@@ -74,9 +83,8 @@ def test_handles_released():
         src = _write(tmp, "app.log", SAMPLE)
         out = os.path.join(tmp, "out")
         split_by_day(src, out)
-        # Windows 上句柄未关闭时删除会失败，这一条能抓句柄泄漏
         for name in os.listdir(out):
-            os.remove(os.path.join(out, name))
+            os.remove(os.path.join(out, name))  # Windows 上句柄未关会失败
 
 
 def test_report_stable_order():
