@@ -88,9 +88,18 @@ def main(argv=None):
     target = (args.target or os.path.basename(src)).strip("/").replace("\\", "/")
     cache = prepare_cache()
     dst = os.path.join(cache, *target.split("/"))
+
+    # 先清空目标目录，避免半新半旧的混合状态
+    if os.path.isdir(dst):
+        shutil.rmtree(dst, ignore_errors=True)
     os.makedirs(dst, exist_ok=True)
 
-    files = copy_tree(src, dst)
+    try:
+        files = copy_tree(src, dst)
+    except Exception as exc:
+        run(["git", "-C", cache, "reset", "--hard", f"origin/{BRANCH}"], check=False)
+        raise RuntimeError(f"复制阶段失败，已回滚缓存到远端状态：{exc}")
+
     if not files:
         print("没有可发布的文件（全部被过滤规则排除）")
         return 1
@@ -99,10 +108,16 @@ def main(argv=None):
     run(["git", "-C", cache, "add", "--all"])
     p = run(["git", "-C", cache, "-c", "user.name=sss", "-c", "user.email=3936892625@qq.com",
              "commit", "-m", msg], check=False)
+
     if p.returncode != 0:
         print("无变更可提交，直接给出链接。")
     else:
-        run(["git", "-C", cache, "push", "origin", BRANCH], retries=4, delay=4)
+        try:
+            run(["git", "-C", cache, "push", "origin", BRANCH], retries=4, delay=4)
+        except RuntimeError as exc:
+            # 推送失败：撤掉本地提交，保持缓存与远端一致，不留半成品
+            run(["git", "-C", cache, "reset", "--hard", f"origin/{BRANCH}"], check=False)
+            raise RuntimeError(f"推送失败，已回滚本地提交（远端未受影响）：\n{exc}")
 
     head = run(["git", "-C", cache, "rev-parse", "HEAD"]).stdout.strip()[:7]
     print(f"已发布 {len(files)} 个文件到 {OWNER}/{REPO}，提交 {head}\n")
