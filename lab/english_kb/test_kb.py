@@ -140,6 +140,15 @@ class TestBoundaryCheck(unittest.TestCase):
             feats = [f["feature"] for f in rep["grammar_flags"]]
             self.assertEqual(feats, ["past_simple"], word)
 
+    def test_double_consonant_past(self):
+        kb = KnowledgeBase.from_seed()
+        kb.add_words([{"word": "stop", "pos": "verb"}, {"word": "plan", "pos": "verb"}])
+        kb.confirm_words(["stop", "plan"])
+        for word in ("stopped", "planned"):
+            rep = kb.check_text(f"They {word} it.")
+            feats = [f["feature"] for f in rep["grammar_flags"]]
+            self.assertEqual(feats, ["past_simple"], word)
+
 
 class TestImportAndReview(unittest.TestCase):
     def test_words_pending_then_confirmed(self):
@@ -166,6 +175,14 @@ class TestImportAndReview(unittest.TestCase):
         self.assertEqual(reasons[""], "invalid_word")
         self.assertEqual(kb.vocab["peach"]["meaning"], "桃子")
         self.assertEqual(kb.vocab["apple"]["status"], "pending")
+
+    def test_add_words_cannot_bypass_review(self):
+        kb = KnowledgeBase.from_seed()
+        with self.assertRaises(TypeError):
+            kb.add_words(["dragon"], status="confirmed")
+        kb.add_words(["dragon"])
+        self.assertEqual(kb.vocab["dragon"]["status"], "pending")
+        self.assertFalse(kb.check_text("The dragon is here.")["ok"])
 
     def test_already_existing_word_is_skipped(self):
         kb = KnowledgeBase.from_seed()

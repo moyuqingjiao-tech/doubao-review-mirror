@@ -174,8 +174,11 @@ class KnowledgeBase:
 
     # ---------- 词汇录入与审核 ----------
 
-    def add_words(self, items, source: str = "manual", status: str = "pending") -> dict:
-        """录入单词；默认进待审核（pending），家长确认后才参与边界判断。"""
+    def add_words(self, items, source: str = "manual") -> dict:
+        """录入单词；一律进待审核（pending），家长确认后才参与边界判断。
+
+        这里故意不提供 status 参数：审核闸门由系统保证，调用方无法直接写入 confirmed。
+        """
         if isinstance(items, str):
             items = [items]
         added, updated, skipped = [], [], []
@@ -216,7 +219,7 @@ class KnowledgeBase:
                 else:
                     skipped.append({"word": w, "reason": "already_confirmed"})
                 continue
-            self.vocab[w] = {"meaning": meaning, "pos": pos, "status": status, "source": source}
+            self.vocab[w] = {"meaning": meaning, "pos": pos, "status": "pending", "source": source}
             added.append(w)
         return {"added": added, "updated": updated, "skipped": skipped}
 
@@ -401,7 +404,8 @@ class KnowledgeBase:
             if w.endswith("ied"):
                 cands.append(w[:-3] + "y")
             if len(w) >= 5 and w[-3] == w[-4] and w[-3] not in VOWELS:
-                cands.append(w[-5:-2])
+                # stop→stopped / plan→planned：去掉 ed 且并回一个重复辅音
+                cands.append(w[:-3])
             for c in cands:
                 if c in verbs:
                     return c
