@@ -1,6 +1,6 @@
 {
  "session_day1": {
-  "session_id": "37528582d0d84780aed3bbd43138993d",
+  "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
   "date": "2026-12-24",
   "new_target": 5,
   "new_assigned": [
@@ -15,7 +15,7 @@
   "redo_words": []
  },
  "session_day2": {
-  "session_id": "fb4711a8315648b49040252e2ec3bef4",
+  "session_id": "2b344238db7e4a8bbc987d38c9620b43",
   "date": "2026-12-25",
   "new_target": 5,
   "new_assigned": [
@@ -26,7 +26,11 @@
    "at"
   ],
   "review_words": [
-   "afternoon"
+   "afternoon",
+   "a",
+   "am",
+   "and",
+   "answer"
   ],
   "redo_words": []
  },
@@ -39,7 +43,9 @@
    "due_date": "2026-12-25",
    "wrong_count": 3,
    "last_wrong_at": "2026-12-24T09:05:00+08:00",
+   "last_wrong_date": "2026-12-24",
    "last_answered_at": "2026-12-24T09:31:00+08:00",
+   "last_advance_date": null,
    "needs_redo": false,
    "total_attempts": 4,
    "correct_attempts": 1,

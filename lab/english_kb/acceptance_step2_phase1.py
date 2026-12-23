@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from kb import KnowledgeBase
-from training import (WordTrainer, ProgressCorruptedError, load_timezone)
+from training import (WordTrainer, ProgressCorruptedError, QuestionAlreadyAnsweredError, load_timezone)
 
 TZ = load_timezone("Asia/Shanghai")
 RESULTS = []
@@ -226,6 +226,8 @@ def gpt6():
         assert "orange" not in t2.trainable_words()
         # e) 写入失败：原进度保留、无半写入、无临时文件残留
         good_bytes = t.progress_path.read_bytes()
+        q_fail = t.build_question("apple", "zh_to_en", now="2026-12-24T10:00:00+08:00")
+        good_bytes = t.progress_path.read_bytes()
         import training as tr
         orig_replace = tr.os.replace
 
@@ -233,9 +235,8 @@ def gpt6():
             raise OSError("模拟磁盘写入失败")
         tr.os.replace = boom
         try:
-            q = t.build_question("apple", "zh_to_en", now="2026-12-24T10:00:00+08:00")
             try:
-                t.answer(q, "apple", attempt_id="fail-att", now="2026-12-24T10:00:00+08:00")
+                t.answer(q_fail, "apple", attempt_id="fail-att", now="2026-12-24T10:00:00+08:00")
                 raise AssertionError("写入失败未抛出")
             except OSError:
                 pass
@@ -289,19 +290,18 @@ def gem3():
         kb = _mk_kb(words)
         t = _trainer(kb, d, words)
         now = "2026-12-24T09:00:00+08:00"
-        q_zh = t.build_question("apple", "zh_to_en", now=now)
-        q_en = t.build_question("apple", "en_to_zh", now=now)
-        q_cl = t.build_question("apple", "cloze", now=now)
-        q_au = t.build_question("apple", "audio_choice", now=now)
-        assert t.answer(q_zh, "  Apple  ", attempt_id="g3-1", now=now)["is_correct"] is True
-        assert t.answer(q_zh, "apple.", attempt_id="g3-2", now=now)["is_correct"] is True
-        assert t.answer(q_en, "苹果！", attempt_id="g3-3", now=now)["is_correct"] is True
-        assert t.answer(q_cl, " APPLE ", attempt_id="g3-4", now=now)["is_correct"] is True
+        nq = lambda w, qt: t.build_question(w, qt, now=now)  # 每题只能作答一次，每次用新题
+        assert t.answer(nq("apple", "zh_to_en"), "  Apple  ", attempt_id="g3-1", now=now)["is_correct"] is True
+        assert t.answer(nq("apple", "zh_to_en"), "apple.", attempt_id="g3-2", now=now)["is_correct"] is True
+        assert t.answer(nq("apple", "en_to_zh"), "苹果！", attempt_id="g3-3", now=now)["is_correct"] is True
+        assert t.answer(nq("apple", "cloze"), " APPLE ", attempt_id="g3-4", now=now)["is_correct"] is True
+        q_au = nq("apple", "audio_choice")
         wrong_opt = [o["id"] for o in q_au["options"] if o["id"] != q_au["correct_option_id"]][0]
         rw = t.answer(q_au, wrong_opt, attempt_id="g3-5", now=now)
         assert rw["is_correct"] is False
         assert rw["user_answer"] == wrong_opt and rw["correct_option_id"] == q_au["correct_option_id"]
-        rbad = t.answer(q_zh, "appel", attempt_id="g3-6", now=now)
+        q_bad = nq("apple", "zh_to_en")
+        rbad = t.answer(q_bad, "appel", attempt_id="g3-6", now=now)
         assert rbad["is_correct"] is False and rbad["expected_answer"] == ["apple"]
         lines = [json.loads(x) for x in (Path(d) / "log_default.jsonl").read_text(encoding="utf-8").splitlines()]
         assert len(lines) == 6 and lines[-2]["is_correct"] is False and lines[-2]["user_answer"] == wrong_opt
@@ -392,6 +392,165 @@ def gem6():
         return "default 与 child_b 同文件互不串扰；重载后 streak/due/wrong_count 一致；KB 未改"
 
 
+# ============================ GPT 复审追加 R-T1 ~ R-T6 ============================
+def rt1():
+    with tempfile.TemporaryDirectory() as d:
+        words = [("apple", "苹果", "noun", True), ("banana", "香蕉", "noun", True),
+                 ("book", "书", "noun", True), ("orange", "橙子", "noun", True)]
+        kb = _mk_kb(words)
+        t = _trainer(kb, d, words)
+        now = "2026-12-24T09:00:00+08:00"
+        qs = [t.build_question("apple", qt, now=now) for qt in ["en_to_zh", "zh_to_en", "audio_choice", "cloze"]]
+        ans = ["苹果", "apple", qs[2]["correct_option_id"], "apple"]
+        for i, (q, a) in enumerate(zip(qs, ans)):
+            r = t.answer(q, a, attempt_id=f"rt1-{i}", now=now)
+            assert r["is_correct"] is True
+        st = t.get_word_state("apple")
+        assert st["review_interval_days"] == 1 and st["due_date"] == "2026-12-25", st
+        assert st["consecutive_correct"] == 1 and st["status"] == "review", st
+        assert st["total_attempts"] == 4 and st["correct_attempts"] == 4, st
+        return "同日同词四题全对：间隔只推进1次(1天)、streak=1、答对计数=4"
+
+
+def rt2():
+    with tempfile.TemporaryDirectory() as d:
+        words = [("apple", "苹果", "noun", True)]
+        kb = _mk_kb(words)
+        t = _trainer(kb, d, words)
+        now = "2026-12-24T09:00:00+08:00"
+        q1 = t.build_question("apple", "zh_to_en", now=now)
+        r1 = t.answer(q1, "appel", attempt_id="rt2-1", now=now)
+        assert r1["is_correct"] is False
+        st = t.get_word_state("apple")
+        assert st["review_interval_days"] == 1 and st["due_date"] == "2026-12-25" and st["needs_redo"] is True, st
+        q2 = t.build_question("apple", "en_to_zh", now=now)
+        r2 = t.answer(q2, "苹果", attempt_id="rt2-2", now=now)
+        assert r2["is_correct"] is True
+        st = t.get_word_state("apple")
+        assert st["review_interval_days"] == 1 and st["due_date"] == "2026-12-25", st
+        assert st["consecutive_correct"] == 0 and st["status"] != "mastered", st
+        assert st["needs_redo"] is False, "同日纠正后应移出错题队列"
+        return "同日先错后对：不升级间隔、streak 不增加、due 仍为次日，错题队列已清"
+
+
+def rt3():
+    with tempfile.TemporaryDirectory() as d:
+        words = [("apple", "苹果", "noun", True)]
+        kb = _mk_kb(words)
+        logdir = Path(d) / "log_default.jsonl"
+        logdir.mkdir()  # 把日志路径先占成目录，追加日志必然失败（真实文件系统故障，不用 mock）
+        t = _trainer(kb, d, words)
+        t.log_path = logdir
+        now = "2026-12-24T09:00:00+08:00"
+        q = t.build_question("apple", "zh_to_en", now=now)
+        try:
+            t.answer(q, "apple", attempt_id="crash-1", now=now)
+            raise AssertionError("日志写入失败未抛出")
+        except OSError:
+            pass
+        # progress 已成功落盘，标记 logged=False
+        prog = json.loads((Path(d) / "progress_default.json").read_text(encoding="utf-8"))
+        rec = prog["children"]["default"]["attempts"]["crash-1"]
+        assert rec["logged"] is False and rec["is_correct"] is True
+        logdir.rmdir()
+        # 重启：新实例自动恢复补写日志
+        t2 = _trainer(kb, d, words)
+        lines = [json.loads(x) for x in (Path(d) / "log_default.jsonl").read_text(encoding="utf-8").splitlines()]
+        assert len(lines) == 1 and lines[0]["attempt_id"] == "crash-1"
+        assert lines[0]["is_correct"] is True and lines[0]["session_id"] and lines[0]["word_id"] == "apple"
+        # 相同 attempt_id 重试：duplicate，不重复写日志、不重复计分/推进
+        r = t2.answer(q, "apple", attempt_id="crash-1", now=now)
+        assert r["duplicate"] is True
+        lines2 = [json.loads(x) for x in (Path(d) / "log_default.jsonl").read_text(encoding="utf-8").splitlines()]
+        assert len(lines2) == 1
+        st = t2.get_word_state("apple")
+        assert st["total_attempts"] == 1 and st["consecutive_correct"] == 1
+        prog2 = json.loads((Path(d) / "progress_default.json").read_text(encoding="utf-8"))
+        assert prog2["children"]["default"]["attempts"]["crash-1"]["logged"] is True
+        return "progress成功+日志失败→重启自动补写1条完整日志；同 attempt_id 重试不重复计数/日志"
+
+
+def rt4():
+    with tempfile.TemporaryDirectory() as d:
+        words = [("apple", "苹果", "noun", True), ("banana", "香蕉", "noun", True),
+                 ("book", "书", "noun", True), ("orange", "橙子", "noun", True)]
+        kb = _mk_kb(words)
+        t = _trainer(kb, d, words)
+        now = "2026-12-24T09:00:00+08:00"
+        q = t.build_question("apple", "zh_to_en", now=now)
+        tampered = dict(q)
+        tampered["expected_answers"] = ["banana"]
+        r = t.answer(tampered, "banana", attempt_id="tamper-1", now=now)
+        assert r["is_correct"] is False, "篡改 expected_answers 影响了判分"
+        assert r["expected_answer"] == ["apple"]
+        q2 = t.build_question("apple", "audio_choice", now=now)
+        wrong_id = [o["id"] for o in q2["options"] if o["id"] != q2["correct_option_id"]][0]
+        tampered2 = dict(q2)
+        tampered2["correct_option_id"] = wrong_id
+        r2 = t.answer(tampered2, wrong_id, attempt_id="tamper-2", now=now)
+        assert r2["is_correct"] is False, "篡改 correct_option_id 影响了判分"
+        q3 = t.build_question("apple", "en_to_zh", now=now)
+        r3 = t.answer(q3, "苹果", attempt_id="tamper-3", now=now)
+        assert r3["is_correct"] is True
+        try:
+            t.answer(q3, "苹果", attempt_id="tamper-4", now=now)
+            raise AssertionError("同一 qid 二次不同 attempt 未被拒绝")
+        except QuestionAlreadyAnsweredError:
+            pass
+        return "篡改 expected_answers/correct_option_id 无效；服务端快照判分；同一题不可二次作答"
+
+
+def rt5():
+    with tempfile.TemporaryDirectory() as d:
+        words = [(w, zh, "noun", True) for w, zh in
+                 [("apple", "苹果"), ("banana", "香蕉"), ("book", "书"), ("orange", "橙子"),
+                  ("cat", "猫"), ("dog", "狗")]]
+        kb = _mk_kb(words)
+        t = _trainer(kb, d, words)
+        now = "2026-12-24T09:00:00+08:00"
+        s = t.start_session(now=now)
+        assert len(s["questions"]) == 20, len(s["questions"])
+        for i, q in enumerate(s["questions"]):
+            if q["question_type"] == "en_to_zh":
+                ans = t.meanings[q["word_id"]]["accepted_answers"][0]
+            elif q["question_type"] in ("zh_to_en", "cloze"):
+                ans = q["word_id"]
+            else:
+                ans = q["correct_option_id"]
+            r = t.answer(q, ans, attempt_id=f"rt5-{i}", now=now)
+            assert r["is_correct"] is True
+            assert r["session_id"] == s["session_id"] and r["session_id"], r
+        lines = [json.loads(x) for x in (Path(d) / "log_default.jsonl").read_text(encoding="utf-8").splitlines()]
+        assert len(lines) == 20
+        assert all(x["session_id"] == s["session_id"] and x["child_id"] == "default" for x in lines)
+        prog = json.loads((Path(d) / "progress_default.json").read_text(encoding="utf-8"))
+        assert s["session_id"] in prog["children"]["default"]["sessions"]
+        assert prog["children"]["default"]["sessions"][s["session_id"]]["question_count"] == 20
+        return "完整会话20题全部提交：每条记录/日志均有同一有效 session_id，且会话可从 progress 还原"
+
+
+def rt6():
+    with tempfile.TemporaryDirectory() as d:
+        # banana 是 confirmed 但没有任何 verified 释义，不得成为听音选词干扰项
+        words = [("apple", "苹果", "noun", True), ("banana", "香蕉", "noun", True),
+                 ("book", "书", "noun", True), ("orange", "橙子", "noun", True),
+                 ("cat", "猫", "noun", True)]
+        kb = _mk_kb(words)
+        t = _trainer(kb, d, words, only={"apple", "book", "orange", "cat"})
+        trainable = set(t.trainable_words())
+        assert "banana" not in trainable and "apple" in trainable
+        q = t.build_question("apple", "audio_choice", now="2026-12-24T09:00:00+08:00")
+        assert q, "干扰项不足时不应硬凑"
+        texts = [o["text"] for o in q["options"]]
+        assert len(texts) == 4 and len(set(texts)) == 4
+        assert set(texts) <= trainable and "apple" in texts and "banana" not in texts, texts
+        assert sum(1 for o in q["options"] if o["id"] == q["correct_option_id"]) == 1
+        # 可训练词不足 4 个（凑不齐3个干扰项）时不出听音题
+        t2 = _trainer(kb, d, words, only={"apple", "book", "orange"})
+        assert t2.build_question("apple", "audio_choice", now="2026-12-24T09:00:00+08:00") is None
+        return "四选项全部来自合格训练词库（无释义 confirmed 词 banana 被排除）；不足3个干扰项时不出题"
+
+
 def main():
     tests = [
         ("GPT-1 知识边界隔离", gpt1), ("GPT-2 四种题型与判分", gpt2),
@@ -400,6 +559,12 @@ def main():
         ("GEM-1 词库闸门隔离", gem1), ("GEM-2 每日定量与题型覆盖", gem2),
         ("GEM-3 判分与大小写/标点容错", gem3), ("GEM-4 错题插队与优先重练", gem4),
         ("GEM-5 1/3/7/14 天间隔推进", gem5), ("GEM-6 落盘重载与命名空间隔离", gem6),
+        ("R-T1 同日同词四题全对只推进一次间隔", rt1),
+        ("R-T2 同日先错后对不重复升级", rt2),
+        ("R-T3 progress成功+日志失败重启恢复", rt3),
+        ("R-T4 篡改答案无效·服务端可信判分", rt4),
+        ("R-T5 完整会话每条记录均带正确 session_id", rt5),
+        ("R-T6 听音干扰项只取合格训练词库", rt6),
     ]
     for name, fn in tests:
         _record(name, fn)

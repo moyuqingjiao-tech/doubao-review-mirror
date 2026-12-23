@@ -1,16 +1,19 @@
 # -*- coding: utf-8 -*-
 """第二阶段·阶段1：单词训练模块（数据层 + 判分层 + 复习算法）。
 
-设计基线来自 GPT 冻结方案（固定提交 d0ba507 第一步之上）：
-- 三个运行文件：progress.json（进度/复习计划，可改）、practice_log.jsonl（只追加）、
-  training_config.json（配置）；另有独立只读补充释义 training_meanings.json。
+设计基线来自 GPT 冻结方案（第一步知识底座固定提交 d0ba507 之上）：
+- 三个运行文件：progress.json（进度/复习计划/服务端题目快照，可改）、
+  practice_log.jsonl（只追加）、training_config.json（配置）；
+  另有独立只读补充释义 training_meanings.json。
 - 绝不修改知识底座 KB 的 confirmed 状态；题库 = KB confirmed 且释义 verified 且非空。
-- 间隔 1→3→7→14 天（14 封顶）；正常复习答错重置为 1 天且进入当日错题重练队列；
-  当日立即重练答对不升级间隔；attempt_id 幂等；写入原子化。
+- 间隔 1→3→7→14 天（14 封顶）；同一词同一天的多道题只允许推进一次间隔；
+  正常复习答错重置为 1 天且进入当日错题重练队列；当日重练答对不升级间隔；
+  attempt_id 幂等；progress 原子写；题目快照服务端可信判分；会话关联。
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import random
@@ -32,7 +35,7 @@ DEFAULT_CONFIG = {
     "max_redo_per_day": 20,
 }
 
-# 兜底：本机 Python 若没有 tzdata，至少 Asia/Shanghai（中国无夏令时）可用固定 +08:00。
+# 兜底：本机 Python 若没有 tzdata，至少无夏令时的常见时区可用固定偏移。
 _FIXED_OFFSETS = {"Asia/Shanghai": 8, "Asia/Hong_Kong": 8, "Asia/Taipei": 8, "Asia/Tokyo": 9,
                   "Asia/Seoul": 9, "Asia/Singapore": 8, "UTC": 0, "Etc/UTC": 0}
 
@@ -49,6 +52,10 @@ class ProgressCorruptedError(TrainingDataError):
     pass
 
 
+class QuestionAlreadyAnsweredError(TrainingError):
+    pass
+
+
 def load_timezone(name: str) -> tzinfo:
     """按 IANA 名加载时区；缺 tzdata 时对无夏令时的常见时区用固定偏移兜底。"""
     try:
@@ -59,11 +66,10 @@ def load_timezone(name: str) -> tzinfo:
             return timezone(timedelta(hours=_FIXED_OFFSETS[name]), name)
         raise TrainingDataError(
             f"无法加载时区 {name!r}：系统缺少 IANA 时区数据（tzdata），请安装 tzdata 或改用可兜底的时区")
-    return timezone.utc
 
 
 # ---------------------------------------------------------------------------
-# 填空题句库：只收录用法确定、语法正确的句子；没有合适句子的词不出填空题。
+# 受控填空题句库：只收录用法确定、语法正确的句子；没有合适句子的词不出填空题。
 # ---------------------------------------------------------------------------
 CURATED_CLOZE = {
     "apple": "I eat an ______ every day.",
@@ -81,31 +87,9 @@ CURATED_CLOZE = {
     "rice": "I eat ______ for lunch.",
     "bread": "I eat ______ for breakfast.",
     "egg": "I eat an ______ for breakfast.",
-    "run": "I can ______ very fast.",
-    "jump": "The rabbit can ______ high.",
-    "swim": "I can ______ in the river.",
-    "sing": "She can ______ very well.",
-    "dance": "They can ______ together.",
-    "read": "I like to ______ books.",
-    "write": "I can ______ my name.",
-    "draw": "I can ______ a horse.",
-    "play": "We can ______ football after school.",
-    "eat": "I want to ______ an apple.",
-    "drink": "I want to ______ some water.",
-    "sleep": "The baby can ______ at night.",
-    "happy": "The boy is very ______ today.",
-    "tall": "My father is very ______.",
-    "big": "The elephant is very ______.",
-    "small": "The bird is very ______.",
-    "red": "The apple is ______.",
-    "blue": "The sky is ______.",
-    "green": "The grass is ______.",
-    "yellow": "The banana is ______.",
-    "white": "The snow is ______.",
-    "black": "The dog is ______.",
-    "king": "The ______ lives in a big house.",
     "peach": "The monkey eats a ______.",
     "horse": "The ______ can run fast.",
+    "king": "The ______ lives in a big house.",
 }
 
 UNCOUNTABLE = {"water", "milk", "juice", "rice", "bread", "meat", "tea", "fruit", "homework",
@@ -116,12 +100,14 @@ UNCURATED_NONCOUNT = {"people", "men", "women", "children", "sheep", "fish", "ha
                       "tomorrow", "yesterday", "now", "monday", "friday"}
 
 
-def _cloze_sentence(word: str, pos: str) -> str | None:
+def _cloze_sentence(word: str, pos: str):
     """Return a sentence with one blank for target word, or None if none is safe."""
     if word in CURATED_CLOZE:
         return CURATED_CLOZE[word]
-    if pos == "color" or pos == "adjective":
-        return "The cat is very ______." if pos == "adjective" else "The flower is ______."
+    if pos == "color":
+        return "The flower is ______."
+    if pos == "adjective":
+        return "The cat is very ______."
     if pos == "verb":
         return "I can ______ every day."
     if pos == "noun":
@@ -138,7 +124,7 @@ def _cloze_sentence(word: str, pos: str) -> str | None:
 # 归一化与判分（确定性，不依赖 LLM）
 # ---------------------------------------------------------------------------
 _ZH_PUNCT = " \t\r\n。．.，,、；;：:！!？?\"'“”‘’（）()《》【】[]-—"
-_EN_PUNCT = " \t\r\n. , ! ? ; : \" ' “ ” ‘ ’ ( ) [ ] - —".replace(" ", "")
+_EN_PUNCT = ".\t\r\n,!?;:\"“”‘’()[]-—"
 
 
 def _norm_zh(text: str) -> str:
@@ -152,7 +138,7 @@ def _norm_en(text: str) -> str:
     s = s.replace("’", "'").replace("‘", "'")
     s = re.sub(r"\s+", " ", s)
     s = s.strip().lower()
-    return s.strip(_EN_PUNCT)
+    return s.strip(_EN_PUNCT + " ")
 
 
 def _today_of(now: datetime, tz: tzinfo) -> date:
@@ -167,8 +153,13 @@ def _iso(now: datetime, tz: tzinfo) -> str:
     return now.astimezone(tz).isoformat(timespec="seconds")
 
 
+def _log_payload(record: dict) -> dict:
+    """日志行不写入内部恢复标记 logged。"""
+    return {k: v for k, v in record.items() if k != "logged"}
+
+
 class WordTrainer:
-    """单词训练：题库取词、四题型生成、判分、间隔复习。"""
+    """单词训练：题库取词、四题型生成、可信判分、间隔复习、双文件恢复。"""
 
     def __init__(self, kb, meanings_path=None, progress_path=None, log_path=None,
                  config_path=None, child_id="default", tz=None):
@@ -196,6 +187,8 @@ class WordTrainer:
             except json.JSONDecodeError as e:
                 raise TrainingDataError(f"补充释义文件损坏：{e}") from e
         self._progress_cache = None
+        # 启动时做一次跨文件恢复：progress 里已记但日志未落盘的记录补写进 practice_log
+        self._recover_pending_log()
 
     # ---------------- 时间 ----------------
     def resolve_now(self, now=None) -> datetime:
@@ -210,7 +203,15 @@ class WordTrainer:
     # ---------------- 持久化 ----------------
     def _empty_progress(self):
         return {"schema_version": 1,
-                "children": {self.child_id: {"words": {}, "daily": {}, "attempts": {}, "sessions": {}}}}
+                "children": {self.child_id: {"words": {}, "daily": {}, "attempts": {},
+                                             "sessions": {}, "questions": {}}}}
+
+    @staticmethod
+    def _ensure_ns(ns):
+        ns.setdefault("words", {}); ns.setdefault("daily", {})
+        ns.setdefault("attempts", {}); ns.setdefault("sessions", {})
+        ns.setdefault("questions", {})
+        return ns
 
     def load_progress(self, force=False):
         if self._progress_cache is not None and not force:
@@ -227,11 +228,10 @@ class WordTrainer:
                 raise ProgressCorruptedError("progress.json 结构非法：缺少 children 对象")
             data.setdefault("schema_version", 1)
             if self.child_id not in data["children"]:
-                data["children"][self.child_id] = {"words": {}, "daily": {}, "attempts": {}, "sessions": {}}
-        ns = data["children"].setdefault(self.child_id,
-                                         {"words": {}, "daily": {}, "attempts": {}, "sessions": {}})
-        ns.setdefault("words", {}); ns.setdefault("daily", {})
-        ns.setdefault("attempts", {}); ns.setdefault("sessions", {})
+                data["children"][self.child_id] = {"words": {}, "daily": {}, "attempts": {},
+                                                   "sessions": {}, "questions": {}}
+        ns = self._ensure_ns(data["children"].setdefault(
+            self.child_id, {"words": {}, "daily": {}, "attempts": {}, "sessions": {}, "questions": {}}))
         self._progress_cache = data
         return data
 
@@ -254,6 +254,64 @@ class WordTrainer:
             raise
         self._progress_cache = data
 
+    def _append_log(self, record: dict):
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        line = json.dumps(_log_payload(record), ensure_ascii=False) + "\n"
+        with open(self.log_path, "a", encoding="utf-8") as f:
+            f.write(line)
+            f.flush()
+            os.fsync(f.fileno())
+
+    def _existing_log_ids(self):
+        if not self.log_path.is_file():
+            return set()
+        ids = set()
+        try:
+            with open(self.log_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        ids.add(json.loads(line).get("attempt_id"))
+                    except json.JSONDecodeError:
+                        continue
+        except OSError:
+            return ids
+        return ids
+
+    def _recover_pending_log(self):
+        """progress 里 logged=False 的答题记录，在重启时补写进 practice_log（按 attempt_id 去重）。"""
+        if not self.progress_path.exists():
+            return 0
+        try:
+            data = self.load_progress(force=True)
+        except (ProgressCorruptedError, OSError, UnicodeDecodeError):
+            return 0
+        ns = data["children"][self.child_id]
+        pending = [rec for rec in ns["attempts"].values() if not rec.get("logged", True)]
+        if not pending:
+            return 0
+        try:
+            existing = self._existing_log_ids()
+        except OSError:
+            existing = set()
+        recovered = 0
+        for rec in sorted(pending, key=lambda r: r.get("answered_at", "")):
+            if rec["attempt_id"] not in existing:
+                try:
+                    self._append_log(rec)
+                except OSError:
+                    continue
+                recovered += 1
+            rec["logged"] = True
+            ns["attempts"][rec["attempt_id"]]["logged"] = True
+        try:
+            self.save_progress(data)
+        except OSError:
+            pass
+        return recovered
+
     def _namespace(self):
         return self.load_progress()["children"][self.child_id]
 
@@ -273,20 +331,18 @@ class WordTrainer:
         """题库 = KB confirmed ∩ 补充释义 verified 且非空。只读 KB，不改状态。"""
         return sorted(w.lower() for w in self.kb.vocab if self.is_trainable(w))
 
-    def _confirmed_words(self):
-        return sorted(w.lower() for w, rec in self.kb.vocab.items() if rec.get("status") == "confirmed")
-
     # ---------------- 出题 ----------------
-    def build_question(self, word_id, qtype, mode="regular", now=None):
+    def _make_question(self, word_id, qtype, mode, phase, session_id, now):
+        """生成题目对象（不落盘）。题目快照由调用方写入 progress 的 questions。"""
         word_id = str(word_id).lower()
         if not self.is_trainable(word_id):
             raise TrainingError(f"{word_id} 不可训练（需 KB confirmed 且有已验证释义）")
         if qtype not in self.config["question_types"]:
             raise TrainingError(f"未知题型 {qtype}")
         m = self.meanings[word_id]
-        now = self.resolve_now(now)
         q = {"qid": uuid.uuid4().hex, "word_id": word_id, "question_type": qtype,
-             "mode": mode, "created_at": _iso(now, self.tz)}
+             "mode": mode, "phase": phase, "session_id": session_id, "child_id": self.child_id,
+             "created_at": _iso(now, self.tz)}
         if qtype == "en_to_zh":
             q["prompt"] = word_id
             q["expected_answers"] = list(m.get("accepted_answers") or m["meanings"])
@@ -304,7 +360,8 @@ class WordTrainer:
             q["hint"] = f"提示：{m['meanings'][0]}"
             q["expected_answers"] = [word_id]
         elif qtype == "audio_choice":
-            pool = [w for w in self._confirmed_words() if w != word_id]
+            # 干扰项必须来自合格训练词库（confirmed 且有已验证释义），不能混入无释义 confirmed 词
+            pool = [w for w in self.trainable_words() if w != word_id]
             if len(pool) < 3:
                 return None
             rnd = random.Random(q["qid"])
@@ -325,7 +382,25 @@ class WordTrainer:
             q["expected_answers"] = [correct_id]
         return q
 
+    def build_question(self, word_id, qtype, mode="regular", now=None):
+        """生成单题并保存服务端快照（挂在一个单题会话下）。"""
+        now = self.resolve_now(now)
+        today = _today_of(now, self.tz).isoformat()
+        data = self.load_progress(force=True)
+        ns = data["children"][self.child_id]
+        sid = uuid.uuid4().hex
+        q = self._make_question(word_id, qtype, mode, "redo" if mode == "redo" else "adhoc", sid, now)
+        if q is None:
+            return None
+        ns["sessions"][sid] = {"date": today, "created_at": _iso(now, self.tz), "kind": "adhoc",
+                               "new_assigned": [], "review_words": [], "redo_words": [],
+                               "question_count": 1}
+        ns["questions"][q["qid"]] = copy.deepcopy(q)
+        self.save_progress(data)
+        return q
+
     def grade(self, question, user_answer) -> bool:
+        """确定性判分。answer() 只使用服务端保存的题目快照调用本方法。"""
         qtype = question["question_type"]
         if qtype == "en_to_zh":
             return _norm_zh(user_answer) in {_norm_zh(a) for a in question["expected_answers"]}
@@ -385,41 +460,49 @@ class WordTrainer:
         daily["review_words"] = due_words
         daily["redo_words"] = redo_words
 
+        session_id = uuid.uuid4().hex
         questions = []
         # 错题重练：每个错词一题，优先中译英（主动回忆），没有则任意可出的题型
         for w in redo_words:
             for qt in ("zh_to_en", "en_to_zh", "audio_choice", "cloze"):
-                q = self.build_question(w, qt, mode="redo", now=now)
+                q = self._make_question(w, qt, "redo", "redo", session_id, now)
                 if q:
-                    q["phase"] = "redo"
                     questions.append(q)
                     break
         for w in due_words:
             for qt in self.config["question_types"]:
-                q = self.build_question(w, qt, mode="regular", now=now)
+                q = self._make_question(w, qt, "regular", "review", session_id, now)
                 if q:
-                    q["phase"] = "review"
                     questions.append(q)
         for w in chosen:
             for qt in self.config["question_types"]:
-                q = self.build_question(w, qt, mode="regular", now=now)
+                q = self._make_question(w, qt, "regular", "new", session_id, now)
                 if q:
-                    q["phase"] = "new"
                     questions.append(q)
 
-        session_id = uuid.uuid4().hex
         session = {"session_id": session_id, "child_id": self.child_id, "date": today,
-                    "timezone": str(self.config.get("timezone")), "new_target": target,
-                    "new_assigned": chosen, "insufficient_new": insufficient_new,
-                    "review_words": due_words, "redo_words": redo_words, "questions": questions}
-        ns["sessions"][session_id] = {"date": today, "created_at": _iso(now, self.tz),
+                   "timezone": str(self.config.get("timezone")), "new_target": target,
+                   "new_assigned": chosen, "insufficient_new": insufficient_new,
+                   "review_words": due_words, "redo_words": redo_words, "questions": questions}
+        ns["sessions"][session_id] = {"date": today, "created_at": _iso(now, self.tz), "kind": "daily",
                                       "new_assigned": chosen, "review_words": due_words,
-                                      "redo_words": redo_words, "question_count": len(questions)}
+                                      "redo_words": redo_words, "question_count": len(questions),
+                                      "question_ids": [q["qid"] for q in questions]}
+        for q in questions:
+            ns["questions"][q["qid"]] = copy.deepcopy(q)
         self.save_progress(self.load_progress())
         return session
 
+    @staticmethod
+    def _new_state():
+        return {"status": "new", "consecutive_correct": 0, "interval_level": -1,
+                "review_interval_days": 0, "due_date": None, "wrong_count": 0,
+                "last_wrong_at": None, "last_wrong_date": None, "last_answered_at": None,
+                "last_advance_date": None, "needs_redo": False,
+                "total_attempts": 0, "correct_attempts": 0}
+
     def _order_new_candidates(self, words):
-        """按词性轮转排序，避免同一天的新词全是同一类（也不至于全挤在 a/an/am 这类词上）。"""
+        """按词性轮转排序，避免同一天的新词全是同一类。"""
         buckets = {}
         for w in words:
             pos = self.meanings.get(w, {}).get("part_of_speech", "other")
@@ -431,16 +514,15 @@ class WordTrainer:
                     ordered.append(buckets[pos].pop(0))
         return ordered
 
-    @staticmethod
-    def _new_state():
-        return {"status": "new", "consecutive_correct": 0, "interval_level": -1,
-                "review_interval_days": 0, "due_date": None, "wrong_count": 0,
-                "last_wrong_at": None, "last_answered_at": None, "needs_redo": False,
-                "total_attempts": 0, "correct_attempts": 0}
-
     # ---------------- 作答 ----------------
     def answer(self, question, user_answer, attempt_id=None, now=None):
-        """提交一道题的作答。attempt_id 幂等：重复提交不重复计分、不重复推进间隔。"""
+        """提交一道题的作答。
+
+        - 只信任服务端保存的题目快照：调用方传入的 expected_answers / correct_option_id 一律忽略。
+        - attempt_id 幂等：重复提交返回旧记录，不重复计分、不重复推进间隔、不重复写日志。
+        - 同一 qid 只能成功作答一次（除非是同一 attempt_id 的重放）。
+        - 先原子写 progress（记录 logged=False），再追加日志，再置 logged=True；日志失败时重启自动恢复。
+        """
         now = self.resolve_now(now)
         today_d = _today_of(now, self.tz)
         today = today_d.isoformat()
@@ -448,23 +530,45 @@ class WordTrainer:
         data = self.load_progress(force=True)
         ns = data["children"][self.child_id]
         aid = attempt_id or uuid.uuid4().hex
+
         if aid in ns["attempts"]:
             rec = dict(ns["attempts"][aid])
+            if not rec.get("logged", True):
+                try:
+                    self._append_log(rec)
+                    ns["attempts"][aid]["logged"] = True
+                    rec["logged"] = True
+                    self.save_progress(data)
+                except OSError:
+                    pass
             rec["duplicate"] = True
             return rec
 
-        word_id = str(question["word_id"]).lower()
+        qid = question.get("qid") if isinstance(question, dict) else str(question)
+        snapshot = ns["questions"].get(qid)
+        if not snapshot:
+            raise TrainingError("未知题目 qid：未在服务端找到题目快照")
+        if snapshot.get("child_id") != self.child_id:
+            raise TrainingError("题目不属于当前孩子")
+        if snapshot.get("session_id") not in ns["sessions"]:
+            raise TrainingError("题目缺少有效会话")
+        if snapshot.get("answered"):
+            raise QuestionAlreadyAnsweredError("该题目已作答，不能重复提交同一题目")
+        word_id = str(snapshot["word_id"]).lower()
         if not self.is_trainable(word_id):
             raise TrainingError(f"{word_id} 不可训练，拒绝计分")
-        if question.get("question_type") not in self.config["question_types"]:
+        if snapshot.get("question_type") not in self.config["question_types"]:
             raise TrainingError("未知题型")
 
-        is_correct = self.grade(question, user_answer)
-        mode = question.get("mode", "regular")
+        is_correct = self.grade(snapshot, user_answer)
+        mode = snapshot.get("mode", "regular")
         st = ns["words"].setdefault(word_id, self._new_state())
         before = {"status": st.get("status"), "streak": st.get("consecutive_correct", 0),
                   "interval_days": st.get("review_interval_days", 0), "due_date": st.get("due_date"),
                   "wrong_count": st.get("wrong_count", 0)}
+
+        wrong_today = st.get("last_wrong_date") == today
+        advanced_today = st.get("last_advance_date") == today
 
         if mode == "redo":
             if is_correct:
@@ -473,28 +577,40 @@ class WordTrainer:
                 st["needs_redo"] = True
                 st["wrong_count"] = int(st.get("wrong_count", 0)) + 1
                 st["last_wrong_at"] = ts
-            # 重练不改动 streak/interval_level/间隔/due_date
-        else:
-            if is_correct:
-                lvl = int(st.get("interval_level", -1))
-                if lvl < 0:
-                    lvl = 0
-                else:
-                    lvl = min(lvl + 1, len(self.intervals) - 1)
+                st["last_wrong_date"] = today
+            # 重练不改动 streak / interval_level / 间隔 / due_date
+        elif is_correct:
+            first_time = st.get("status") == "new" and int(st.get("interval_level", -1)) < 0
+            if first_time:
+                lvl = 0
+                st["interval_level"] = lvl
+                st["review_interval_days"] = self.intervals[lvl]
+                st["consecutive_correct"] = 1
+                st["due_date"] = (today_d + timedelta(days=self.intervals[lvl])).isoformat()
+                st["last_advance_date"] = today
+                st["status"] = "review" if len(self.intervals) > 1 else "mastered"
+            elif wrong_today or advanced_today:
+                # 同一天同一词的后续正确题只是当日巩固：不推进间隔、不增加连续答对次数
+                if wrong_today:
+                    st["needs_redo"] = False
+            else:
+                lvl = min(int(st.get("interval_level", 0)) + 1, len(self.intervals) - 1)
                 st["interval_level"] = lvl
                 st["review_interval_days"] = self.intervals[lvl]
                 st["consecutive_correct"] = int(st.get("consecutive_correct", 0)) + 1
                 st["due_date"] = (today_d + timedelta(days=self.intervals[lvl])).isoformat()
+                st["last_advance_date"] = today
                 st["status"] = "mastered" if st["consecutive_correct"] >= len(self.intervals) else "review"
-            else:
-                st["consecutive_correct"] = 0
-                st["interval_level"] = 0
-                st["review_interval_days"] = self.intervals[0]
-                st["due_date"] = (today_d + timedelta(days=self.intervals[0])).isoformat()
-                st["wrong_count"] = int(st.get("wrong_count", 0)) + 1
-                st["last_wrong_at"] = ts
-                st["needs_redo"] = True
-                st["status"] = "learning"
+        else:
+            st["consecutive_correct"] = 0
+            st["interval_level"] = 0
+            st["review_interval_days"] = self.intervals[0]
+            st["due_date"] = (today_d + timedelta(days=self.intervals[0])).isoformat()
+            st["wrong_count"] = int(st.get("wrong_count", 0)) + 1
+            st["last_wrong_at"] = ts
+            st["last_wrong_date"] = today
+            st["needs_redo"] = True
+            st["status"] = "learning"
         st["total_attempts"] = int(st.get("total_attempts", 0)) + 1
         st["correct_attempts"] = int(st.get("correct_attempts", 0)) + (1 if is_correct else 0)
         st["last_answered_at"] = ts
@@ -506,13 +622,13 @@ class WordTrainer:
         daily["correct"] = int(daily.get("correct", 0)) + (1 if is_correct else 0)
 
         record = {
-            "attempt_id": aid, "session_id": question.get("session_id"),
+            "attempt_id": aid, "qid": qid, "session_id": snapshot["session_id"],
             "child_id": self.child_id, "word_id": word_id,
-            "question_type": question["question_type"], "mode": mode,
-            "phase": question.get("phase", "new" if mode == "regular" else "redo"),
-            "question": question.get("prompt"), "options": question.get("options"),
-            "correct_option_id": question.get("correct_option_id"),
-            "expected_answer": question.get("expected_answers"),
+            "question_type": snapshot["question_type"], "mode": mode,
+            "phase": snapshot.get("phase", "new" if mode == "regular" else "redo"),
+            "question": snapshot.get("prompt"), "options": snapshot.get("options"),
+            "correct_option_id": snapshot.get("correct_option_id"),
+            "expected_answer": snapshot.get("expected_answers"),
             "user_answer": user_answer, "is_correct": bool(is_correct),
             "score": 1.0 if is_correct else 0.0, "answered_at": ts, "training_date": today,
             "review_interval_before": before["interval_days"],
@@ -520,25 +636,31 @@ class WordTrainer:
             "due_date_before": before["due_date"], "due_date_after": st.get("due_date"),
             "streak_after": st.get("consecutive_correct", 0),
             "wrong_count_after": st.get("wrong_count", 0),
-            "duplicate": False,
+            "duplicate": False, "logged": False,
         }
+        snapshot["answered"] = True
+        snapshot["answered_attempt_id"] = aid
+        snapshot["answered_at"] = ts
         ns["attempts"][aid] = record
-        # 先原子写进度，成功后再追加日志
-        self.save_progress(data)
-        self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.log_path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
-            f.flush()
-            os.fsync(f.fileno())
-        return record
+        self.save_progress(data)  # 第一步：进度原子落盘（此时 logged=False）
+
+        try:
+            self._append_log(record)  # 第二步：追加日志
+        except OSError:
+            # 进度已保存，记录 logged=False；重启时 _recover_pending_log 会补写日志
+            raise
+        record["logged"] = True
+        ns["attempts"][aid]["logged"] = True
+        self.save_progress(data)  # 第三步：标记日志已落盘
+        return dict(record)
 
     # ---------------- 查询 ----------------
     def get_word_state(self, word_id):
-        return dict(self.load_progress(force=True)["children"][self.child_id]["words"]
-                    .get(str(word_id).lower(), self._new_state()))
+        ns = self.load_progress(force=True)["children"][self.child_id]
+        return dict(ns["words"].get(str(word_id).lower(), self._new_state()))
 
     def wrong_book(self):
-        """错题本：wrong_count > 0 且曾答错过的词（按 wrong_count 降序）。"""
+        """错题本：wrong_count > 0 的词（按 wrong_count 降序）。"""
         ns = self.load_progress(force=True)["children"][self.child_id]
         items = [dict(st, word_id=w) for w, st in ns["words"].items() if int(st.get("wrong_count", 0)) > 0]
         items.sort(key=lambda x: (-int(x.get("wrong_count", 0)), x["word_id"]))

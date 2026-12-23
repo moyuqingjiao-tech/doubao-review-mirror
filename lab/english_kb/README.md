@@ -64,7 +64,7 @@ python demo.py
 | `training_meanings.json` | 独立补充释义（304 词，`verified: true`），只读加载；**不改 KB 状态** |
 | `meanings.py` | 上面 JSON 的源数据（中文释义表） |
 | `demo_step2_phase1.py` | 端到端演示，输出真实样例到 `samples_step2/` |
-| `acceptance_step2_phase1.py` | 12 项黑盒验收脚本 |
+| `acceptance_step2_phase1.py` | 18 项黑盒验收脚本（12 项基线 + GPT 复审追加 R-T1~R-T6） |
 | `samples_step2/` | 真实运行样例：`progress.json`、`practice_log.jsonl`、`training_config.json`、`session_preview.json` |
 
 ## 数据模型（progress.json）
@@ -76,17 +76,27 @@ python demo.py
     "<child_id>": {
       "words": { "<word_id>": { status, consecutive_correct, interval_level,
                                 review_interval_days, due_date, wrong_count,
-                                last_wrong_at, last_answered_at, needs_redo,
+                                last_wrong_at, last_wrong_date, last_answered_at,
+                                last_advance_date, needs_redo,
                                 total_attempts, correct_attempts } },
       "daily": { "YYYY-MM-DD": { new_words, review_words, redo_words, attempts, correct } },
-      "attempts": { "<attempt_id>": { ...完整答题快照... } },
-      "sessions": { "<session_id>": { date, new_assigned, review_words, redo_words, ... } }
+      "attempts": { "<attempt_id>": { ...完整答题快照... , logged } },
+      "sessions": { "<session_id>": { date, kind, new_assigned, review_words, redo_words,
+                                      question_count, question_ids } },
+      "questions": { "<qid>": { ...服务端题目快照（含标准答案/正确选项/所属会话/是否已答）... } }
     }
   }
 }
 ```
 
-- `practice_log.jsonl`：只追加，每行一条答题记录（含题目快照、用户答案、判分、前后间隔与到期日）。
+- `practice_log.jsonl`：只追加，每行一条答题记录（含 session_id、题目快照、用户答案、判分、前后间隔与到期日）。
+- **可信判分**：`answer()` 只按 `progress.questions` 里服务端保存的题目快照判分，调用方传入的
+  `expected_answers` / `correct_option_id` 被忽略；同一 `qid` 只能作答一次（同 `attempt_id` 重放返回旧记录）。
+- **同日只推进一次**：同一词同一天答对多题（四种题型）只推进一次间隔、连续答对只 +1；
+  同日先答错、后续题答对属于当日巩固，不升级间隔并清掉 `needs_redo`。
+- **双文件崩溃恢复**：progress 原子写入时答题记录标 `logged=False` → 追加日志 → 置 `logged=True`；
+  若日志追加失败，重启（新建 Trainer）时 `_recover_pending_log()` 按 `attempt_id` 补写缺失日志并去重。
+- **听音选词干扰项**：只从合格训练词库（confirmed 且有已验证释义）抽取，且与正确答案不同、四选项唯一；不足 3 个干扰项时不出该题。
 - 题库条件：`KB confirmed` **且** `training_meanings.json 中 verified=true 且 meanings 非空`。
 - 状态机：`new → learning/review → mastered`（连续答对 4 次、到达 14 天间隔记为 mastered，仍需复习）。
 - 间隔：新词首次答对 1 天 → 3 → 7 → 14（封顶保持）；正常复习答错重置为 1 天并进入当日错题重练队列
@@ -101,7 +111,7 @@ python demo.py
 ```powershell
 cd D:\豆包协作\仓库\doubao-team-hub\lab\english_kb
 python demo_step2_phase1.py
-python acceptance_step2_phase1.py   # 12/12 通过
+python acceptance_step2_phase1.py   # 18/18（12 基线 + 6 复审回归）
 python acceptance_step1.py          # 回归 12/12
 python test_kb.py                   # 回归 30 项
 ```

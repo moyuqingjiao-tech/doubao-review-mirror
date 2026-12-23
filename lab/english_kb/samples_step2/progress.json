@@ -5,13 +5,15 @@
    "words": {
     "a": {
      "status": "review",
-     "consecutive_correct": 3,
-     "interval_level": 2,
-     "review_interval_days": 7,
-     "due_date": "2026-12-31",
+     "consecutive_correct": 1,
+     "interval_level": 0,
+     "review_interval_days": 1,
+     "due_date": "2026-12-25",
      "wrong_count": 0,
      "last_wrong_at": null,
+     "last_wrong_date": null,
      "last_answered_at": "2026-12-24T09:05:00+08:00",
+     "last_advance_date": "2026-12-24",
      "needs_redo": false,
      "total_attempts": 3,
      "correct_attempts": 3
@@ -24,46 +26,54 @@
      "due_date": "2026-12-25",
      "wrong_count": 3,
      "last_wrong_at": "2026-12-24T09:05:00+08:00",
+     "last_wrong_date": "2026-12-24",
      "last_answered_at": "2026-12-24T09:31:00+08:00",
+     "last_advance_date": null,
      "needs_redo": false,
      "total_attempts": 4,
      "correct_attempts": 1
     },
     "am": {
      "status": "review",
-     "consecutive_correct": 3,
-     "interval_level": 2,
-     "review_interval_days": 7,
-     "due_date": "2026-12-31",
+     "consecutive_correct": 1,
+     "interval_level": 0,
+     "review_interval_days": 1,
+     "due_date": "2026-12-25",
      "wrong_count": 0,
      "last_wrong_at": null,
+     "last_wrong_date": null,
      "last_answered_at": "2026-12-24T09:05:00+08:00",
+     "last_advance_date": "2026-12-24",
      "needs_redo": false,
      "total_attempts": 3,
      "correct_attempts": 3
     },
     "and": {
      "status": "review",
-     "consecutive_correct": 3,
-     "interval_level": 2,
-     "review_interval_days": 7,
-     "due_date": "2026-12-31",
+     "consecutive_correct": 1,
+     "interval_level": 0,
+     "review_interval_days": 1,
+     "due_date": "2026-12-25",
      "wrong_count": 0,
      "last_wrong_at": null,
+     "last_wrong_date": null,
      "last_answered_at": "2026-12-24T09:05:00+08:00",
+     "last_advance_date": "2026-12-24",
      "needs_redo": false,
      "total_attempts": 3,
      "correct_attempts": 3
     },
     "answer": {
-     "status": "mastered",
-     "consecutive_correct": 4,
-     "interval_level": 3,
-     "review_interval_days": 14,
-     "due_date": "2027-01-07",
+     "status": "review",
+     "consecutive_correct": 1,
+     "interval_level": 0,
+     "review_interval_days": 1,
+     "due_date": "2026-12-25",
      "wrong_count": 0,
      "last_wrong_at": null,
+     "last_wrong_date": null,
      "last_answered_at": "2026-12-24T09:05:00+08:00",
+     "last_advance_date": "2026-12-24",
      "needs_redo": false,
      "total_attempts": 4,
      "correct_attempts": 4
@@ -76,7 +86,9 @@
      "due_date": null,
      "wrong_count": 0,
      "last_wrong_at": null,
+     "last_wrong_date": null,
      "last_answered_at": null,
+     "last_advance_date": null,
      "needs_redo": false,
      "total_attempts": 0,
      "correct_attempts": 0
@@ -89,7 +101,9 @@
      "due_date": null,
      "wrong_count": 0,
      "last_wrong_at": null,
+     "last_wrong_date": null,
      "last_answered_at": null,
+     "last_advance_date": null,
      "needs_redo": false,
      "total_attempts": 0,
      "correct_attempts": 0
@@ -102,7 +116,9 @@
      "due_date": null,
      "wrong_count": 0,
      "last_wrong_at": null,
+     "last_wrong_date": null,
      "last_answered_at": null,
+     "last_advance_date": null,
      "needs_redo": false,
      "total_attempts": 0,
      "correct_attempts": 0
@@ -115,7 +131,9 @@
      "due_date": null,
      "wrong_count": 0,
      "last_wrong_at": null,
+     "last_wrong_date": null,
      "last_answered_at": null,
+     "last_advance_date": null,
      "needs_redo": false,
      "total_attempts": 0,
      "correct_attempts": 0
@@ -128,7 +146,9 @@
      "due_date": null,
      "wrong_count": 0,
      "last_wrong_at": null,
+     "last_wrong_date": null,
      "last_answered_at": null,
+     "last_advance_date": null,
      "needs_redo": false,
      "total_attempts": 0,
      "correct_attempts": 0
@@ -159,7 +179,11 @@
       "at"
      ],
      "review_words": [
-      "afternoon"
+      "afternoon",
+      "a",
+      "am",
+      "and",
+      "answer"
      ],
      "redo_words": [],
      "attempts": 0,
@@ -167,9 +191,10 @@
     }
    },
    "attempts": {
-    "6e363395f6b84519bb298dd932a49f7c": {
-     "attempt_id": "6e363395f6b84519bb298dd932a49f7c",
-     "session_id": null,
+    "c7e2b1ca5806412195465578c0888d2e": {
+     "attempt_id": "c7e2b1ca5806412195465578c0888d2e",
+     "qid": "689ae9ad8a704f52add52da31713c244",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "a",
      "question_type": "en_to_zh",
@@ -192,11 +217,13 @@
      "due_date_after": "2026-12-25",
      "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "1aa6ffd4be0a42b7afb2ba32cdbf226d": {
-     "attempt_id": "1aa6ffd4be0a42b7afb2ba32cdbf226d",
-     "session_id": null,
+    "befd801d24a34eac99920df8388d70b1": {
+     "attempt_id": "befd801d24a34eac99920df8388d70b1",
+     "qid": "e4a8836c1f424a31b4d84670fa6d36df",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "a",
      "question_type": "zh_to_en",
@@ -214,16 +241,18 @@
      "answered_at": "2026-12-24T09:05:00+08:00",
      "training_date": "2026-12-24",
      "review_interval_before": 1,
-     "review_interval_after": 3,
+     "review_interval_after": 1,
      "due_date_before": "2026-12-25",
-     "due_date_after": "2026-12-27",
-     "streak_after": 2,
+     "due_date_after": "2026-12-25",
+     "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "2275ee48c1d446bc8d57e51a45bbfc90": {
-     "attempt_id": "2275ee48c1d446bc8d57e51a45bbfc90",
-     "session_id": null,
+    "c78eb50086a84c1c96c9815b24efdd48": {
+     "attempt_id": "c78eb50086a84c1c96c9815b24efdd48",
+     "qid": "59be5ebb54f544b18034a7ca1a6949b1",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "a",
      "question_type": "audio_choice",
@@ -233,41 +262,43 @@
      "options": [
       {
        "id": "A",
-       "text": "street"
+       "text": "ask"
       },
       {
        "id": "B",
-       "text": "a"
+       "text": "black"
       },
       {
        "id": "C",
-       "text": "put"
+       "text": "tall"
       },
       {
        "id": "D",
-       "text": "yesterday"
+       "text": "a"
       }
      ],
-     "correct_option_id": "B",
+     "correct_option_id": "D",
      "expected_answer": [
-      "B"
+      "D"
      ],
-     "user_answer": "B",
+     "user_answer": "D",
      "is_correct": true,
      "score": 1.0,
      "answered_at": "2026-12-24T09:05:00+08:00",
      "training_date": "2026-12-24",
-     "review_interval_before": 3,
-     "review_interval_after": 7,
-     "due_date_before": "2026-12-27",
-     "due_date_after": "2026-12-31",
-     "streak_after": 3,
+     "review_interval_before": 1,
+     "review_interval_after": 1,
+     "due_date_before": "2026-12-25",
+     "due_date_after": "2026-12-25",
+     "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "9c5abc4d473e496298b97758c3426668": {
-     "attempt_id": "9c5abc4d473e496298b97758c3426668",
-     "session_id": null,
+    "353d3f65eb0e4a6eaa715aededf8cb0e": {
+     "attempt_id": "353d3f65eb0e4a6eaa715aededf8cb0e",
+     "qid": "6003e0654d684e0db0ed6259d2d46fef",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "afternoon",
      "question_type": "en_to_zh",
@@ -290,11 +321,13 @@
      "due_date_after": "2026-12-25",
      "streak_after": 0,
      "wrong_count_after": 1,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "c211bfd9180a4b54bb073dc4e2101714": {
-     "attempt_id": "c211bfd9180a4b54bb073dc4e2101714",
-     "session_id": null,
+    "f0ca4fdee4a34e858cdd192ab5581ff0": {
+     "attempt_id": "f0ca4fdee4a34e858cdd192ab5581ff0",
+     "qid": "d4f52414caa54bb485280090a038930b",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "afternoon",
      "question_type": "zh_to_en",
@@ -317,11 +350,13 @@
      "due_date_after": "2026-12-25",
      "streak_after": 0,
      "wrong_count_after": 2,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "4415fd9561e64ad1b3d373481a179a83": {
-     "attempt_id": "4415fd9561e64ad1b3d373481a179a83",
-     "session_id": null,
+    "ecf5b3b0d28c49ca8d166f67092fcccd": {
+     "attempt_id": "ecf5b3b0d28c49ca8d166f67092fcccd",
+     "qid": "a147bfa2a5804c22a249834ba8e6e407",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "afternoon",
      "question_type": "audio_choice",
@@ -331,26 +366,26 @@
      "options": [
       {
        "id": "A",
-       "text": "afternoon"
+       "text": "milk"
       },
       {
        "id": "B",
-       "text": "water"
+       "text": "bad"
       },
       {
        "id": "C",
-       "text": "week"
+       "text": "afternoon"
       },
       {
        "id": "D",
-       "text": "yellow"
+       "text": "come"
       }
      ],
-     "correct_option_id": "A",
+     "correct_option_id": "C",
      "expected_answer": [
-      "A"
+      "C"
      ],
-     "user_answer": "B",
+     "user_answer": "A",
      "is_correct": false,
      "score": 0.0,
      "answered_at": "2026-12-24T09:05:00+08:00",
@@ -361,11 +396,13 @@
      "due_date_after": "2026-12-25",
      "streak_after": 0,
      "wrong_count_after": 3,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "e79fdd999a3749ecb10027b5ae4a296d": {
-     "attempt_id": "e79fdd999a3749ecb10027b5ae4a296d",
-     "session_id": null,
+    "1b6d35a8d7574b238ce26c55cfd2cdc9": {
+     "attempt_id": "1b6d35a8d7574b238ce26c55cfd2cdc9",
+     "qid": "16697296475c4512be1a137610d34583",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "am",
      "question_type": "en_to_zh",
@@ -389,11 +426,13 @@
      "due_date_after": "2026-12-25",
      "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "4142d7e8d5044849a6e13565563b3e71": {
-     "attempt_id": "4142d7e8d5044849a6e13565563b3e71",
-     "session_id": null,
+    "4739907309e641af87e26d904576287a": {
+     "attempt_id": "4739907309e641af87e26d904576287a",
+     "qid": "68dc213fb8f5433f83884d932e622286",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "am",
      "question_type": "zh_to_en",
@@ -411,16 +450,18 @@
      "answered_at": "2026-12-24T09:05:00+08:00",
      "training_date": "2026-12-24",
      "review_interval_before": 1,
-     "review_interval_after": 3,
+     "review_interval_after": 1,
      "due_date_before": "2026-12-25",
-     "due_date_after": "2026-12-27",
-     "streak_after": 2,
+     "due_date_after": "2026-12-25",
+     "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "63bbffab941b4efc83a82aa9432f5793": {
-     "attempt_id": "63bbffab941b4efc83a82aa9432f5793",
-     "session_id": null,
+    "816d600cda2041d3bcc628cbe0342155": {
+     "attempt_id": "816d600cda2041d3bcc628cbe0342155",
+     "qid": "976bb3bdeffe46eeae31de2a270a2ce4",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "am",
      "question_type": "audio_choice",
@@ -430,41 +471,43 @@
      "options": [
       {
        "id": "A",
-       "text": "six"
+       "text": "am"
       },
       {
        "id": "B",
-       "text": "answer"
+       "text": "bag"
       },
       {
        "id": "C",
-       "text": "boy"
+       "text": "see"
       },
       {
        "id": "D",
-       "text": "am"
+       "text": "father"
       }
      ],
-     "correct_option_id": "D",
+     "correct_option_id": "A",
      "expected_answer": [
-      "D"
+      "A"
      ],
-     "user_answer": "D",
+     "user_answer": "A",
      "is_correct": true,
      "score": 1.0,
      "answered_at": "2026-12-24T09:05:00+08:00",
      "training_date": "2026-12-24",
-     "review_interval_before": 3,
-     "review_interval_after": 7,
-     "due_date_before": "2026-12-27",
-     "due_date_after": "2026-12-31",
-     "streak_after": 3,
+     "review_interval_before": 1,
+     "review_interval_after": 1,
+     "due_date_before": "2026-12-25",
+     "due_date_after": "2026-12-25",
+     "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "0e8956f1429c4e718967071673bbc7ed": {
-     "attempt_id": "0e8956f1429c4e718967071673bbc7ed",
-     "session_id": null,
+    "a51820c9dde74a19b47b31ab1a0d55bb": {
+     "attempt_id": "a51820c9dde74a19b47b31ab1a0d55bb",
+     "qid": "9ded442618194f71a7dfd603e8c1bcca",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "and",
      "question_type": "en_to_zh",
@@ -488,11 +531,13 @@
      "due_date_after": "2026-12-25",
      "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "40fb49b46e84490cadca172176bde026": {
-     "attempt_id": "40fb49b46e84490cadca172176bde026",
-     "session_id": null,
+    "01b543bbbe9f4e9cb1e6caf4dcfa9b1b": {
+     "attempt_id": "01b543bbbe9f4e9cb1e6caf4dcfa9b1b",
+     "qid": "aacf641b41cd424ca011903a4ba56d5b",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "and",
      "question_type": "zh_to_en",
@@ -510,16 +555,18 @@
      "answered_at": "2026-12-24T09:05:00+08:00",
      "training_date": "2026-12-24",
      "review_interval_before": 1,
-     "review_interval_after": 3,
+     "review_interval_after": 1,
      "due_date_before": "2026-12-25",
-     "due_date_after": "2026-12-27",
-     "streak_after": 2,
+     "due_date_after": "2026-12-25",
+     "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "467cc53f4f4e4343908e0547c487372c": {
-     "attempt_id": "467cc53f4f4e4343908e0547c487372c",
-     "session_id": null,
+    "6e3766414957464bb0429d11ca25dfa0": {
+     "attempt_id": "6e3766414957464bb0429d11ca25dfa0",
+     "qid": "8093fcdf8a35424eb3d7d0bb6d40f4e3",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "and",
      "question_type": "audio_choice",
@@ -529,41 +576,43 @@
      "options": [
       {
        "id": "A",
-       "text": "fly"
+       "text": "this"
       },
       {
        "id": "B",
-       "text": "and"
+       "text": "fast"
       },
       {
        "id": "C",
-       "text": "egg"
+       "text": "and"
       },
       {
        "id": "D",
-       "text": "of"
+       "text": "for"
       }
      ],
-     "correct_option_id": "B",
+     "correct_option_id": "C",
      "expected_answer": [
-      "B"
+      "C"
      ],
-     "user_answer": "B",
+     "user_answer": "C",
      "is_correct": true,
      "score": 1.0,
      "answered_at": "2026-12-24T09:05:00+08:00",
      "training_date": "2026-12-24",
-     "review_interval_before": 3,
-     "review_interval_after": 7,
-     "due_date_before": "2026-12-27",
-     "due_date_after": "2026-12-31",
-     "streak_after": 3,
+     "review_interval_before": 1,
+     "review_interval_after": 1,
+     "due_date_before": "2026-12-25",
+     "due_date_after": "2026-12-25",
+     "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "353a269d0bf94d68a03b4b8343db2960": {
-     "attempt_id": "353a269d0bf94d68a03b4b8343db2960",
-     "session_id": null,
+    "e5c97832d6f54bd79d826e0130361107": {
+     "attempt_id": "e5c97832d6f54bd79d826e0130361107",
+     "qid": "e04485add3ce4651866c309acd564b8c",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "answer",
      "question_type": "en_to_zh",
@@ -587,11 +636,13 @@
      "due_date_after": "2026-12-25",
      "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "7279274cad33403a83b3aba7d35b467e": {
-     "attempt_id": "7279274cad33403a83b3aba7d35b467e",
-     "session_id": null,
+    "cef7bc7659a747a28ad18a59b1c45a2c": {
+     "attempt_id": "cef7bc7659a747a28ad18a59b1c45a2c",
+     "qid": "7f16e098635e452080aabc752b2188da",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "answer",
      "question_type": "zh_to_en",
@@ -609,16 +660,18 @@
      "answered_at": "2026-12-24T09:05:00+08:00",
      "training_date": "2026-12-24",
      "review_interval_before": 1,
-     "review_interval_after": 3,
+     "review_interval_after": 1,
      "due_date_before": "2026-12-25",
-     "due_date_after": "2026-12-27",
-     "streak_after": 2,
+     "due_date_after": "2026-12-25",
+     "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "4418e5686ea5459988735f3943172db8": {
-     "attempt_id": "4418e5686ea5459988735f3943172db8",
-     "session_id": null,
+    "b646fa96a0124741ba703ec513ecf915": {
+     "attempt_id": "b646fa96a0124741ba703ec513ecf915",
+     "qid": "e30b3cbd19d14446878c5ed1209c9165",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "answer",
      "question_type": "audio_choice",
@@ -628,41 +681,43 @@
      "options": [
       {
        "id": "A",
-       "text": "answer"
+       "text": "tea"
       },
       {
        "id": "B",
-       "text": "to"
+       "text": "our"
       },
       {
        "id": "C",
-       "text": "time"
+       "text": "five"
       },
       {
        "id": "D",
-       "text": "family"
+       "text": "answer"
       }
      ],
-     "correct_option_id": "A",
+     "correct_option_id": "D",
      "expected_answer": [
-      "A"
+      "D"
      ],
-     "user_answer": "A",
+     "user_answer": "D",
      "is_correct": true,
      "score": 1.0,
      "answered_at": "2026-12-24T09:05:00+08:00",
      "training_date": "2026-12-24",
-     "review_interval_before": 3,
-     "review_interval_after": 7,
-     "due_date_before": "2026-12-27",
-     "due_date_after": "2026-12-31",
-     "streak_after": 3,
+     "review_interval_before": 1,
+     "review_interval_after": 1,
+     "due_date_before": "2026-12-25",
+     "due_date_after": "2026-12-25",
+     "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "22ae376f67ae4a98a9f58ddb7c02ce6b": {
-     "attempt_id": "22ae376f67ae4a98a9f58ddb7c02ce6b",
-     "session_id": null,
+    "8e68cebd0bf24f8f87c2f9ca0572b078": {
+     "attempt_id": "8e68cebd0bf24f8f87c2f9ca0572b078",
+     "qid": "3bbccb4b33944230b62a7817ceb954eb",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
      "child_id": "default",
      "word_id": "answer",
      "question_type": "cloze",
@@ -679,17 +734,19 @@
      "score": 1.0,
      "answered_at": "2026-12-24T09:05:00+08:00",
      "training_date": "2026-12-24",
-     "review_interval_before": 7,
-     "review_interval_after": 14,
-     "due_date_before": "2026-12-31",
-     "due_date_after": "2027-01-07",
-     "streak_after": 4,
+     "review_interval_before": 1,
+     "review_interval_after": 1,
+     "due_date_before": "2026-12-25",
+     "due_date_after": "2026-12-25",
+     "streak_after": 1,
      "wrong_count_after": 0,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     },
-    "01e206befa3349a6a8e1d98a20392f7d": {
-     "attempt_id": "01e206befa3349a6a8e1d98a20392f7d",
-     "session_id": null,
+    "f918fe45bbbe4ad4ab37d894b4d18136": {
+     "attempt_id": "f918fe45bbbe4ad4ab37d894b4d18136",
+     "qid": "84e4b0d6c5864a3185bf1e1e2fa36210",
+     "session_id": "9f3c56e3fddc490c8e90df9e1574b918",
      "child_id": "default",
      "word_id": "afternoon",
      "question_type": "zh_to_en",
@@ -712,13 +769,15 @@
      "due_date_after": "2026-12-25",
      "streak_after": 0,
      "wrong_count_after": 3,
-     "duplicate": false
+     "duplicate": false,
+     "logged": true
     }
    },
    "sessions": {
-    "37528582d0d84780aed3bbd43138993d": {
+    "ccaecf1cb5804f4aa2f36e370da4add1": {
      "date": "2026-12-24",
      "created_at": "2026-12-24T09:00:00+08:00",
+     "kind": "daily",
      "new_assigned": [
       "a",
       "afternoon",
@@ -728,21 +787,44 @@
      ],
      "review_words": [],
      "redo_words": [],
-     "question_count": 16
+     "question_count": 16,
+     "question_ids": [
+      "689ae9ad8a704f52add52da31713c244",
+      "e4a8836c1f424a31b4d84670fa6d36df",
+      "59be5ebb54f544b18034a7ca1a6949b1",
+      "6003e0654d684e0db0ed6259d2d46fef",
+      "d4f52414caa54bb485280090a038930b",
+      "a147bfa2a5804c22a249834ba8e6e407",
+      "16697296475c4512be1a137610d34583",
+      "68dc213fb8f5433f83884d932e622286",
+      "976bb3bdeffe46eeae31de2a270a2ce4",
+      "9ded442618194f71a7dfd603e8c1bcca",
+      "aacf641b41cd424ca011903a4ba56d5b",
+      "8093fcdf8a35424eb3d7d0bb6d40f4e3",
+      "e04485add3ce4651866c309acd564b8c",
+      "7f16e098635e452080aabc752b2188da",
+      "e30b3cbd19d14446878c5ed1209c9165",
+      "3bbccb4b33944230b62a7817ceb954eb"
+     ]
     },
-    "37f6af65909f4555b55b2a01a27d2d14": {
+    "9f3c56e3fddc490c8e90df9e1574b918": {
      "date": "2026-12-24",
      "created_at": "2026-12-24T09:30:00+08:00",
+     "kind": "daily",
      "new_assigned": [],
      "review_words": [],
      "redo_words": [
       "afternoon"
      ],
-     "question_count": 1
+     "question_count": 1,
+     "question_ids": [
+      "84e4b0d6c5864a3185bf1e1e2fa36210"
+     ]
     },
-    "fb4711a8315648b49040252e2ec3bef4": {
+    "2b344238db7e4a8bbc987d38c9620b43": {
      "date": "2026-12-25",
      "created_at": "2026-12-25T09:00:00+08:00",
+     "kind": "daily",
      "new_assigned": [
       "all",
       "apple",
@@ -751,10 +833,1151 @@
       "at"
      ],
      "review_words": [
-      "afternoon"
+      "afternoon",
+      "a",
+      "am",
+      "and",
+      "answer"
      ],
      "redo_words": [],
-     "question_count": 20
+     "question_count": 33,
+     "question_ids": [
+      "40ed0025c2ec43ceafc102c9298c46a6",
+      "45f06d2f5c9f4b4188b0733757a357bc",
+      "571f28a9a89643908a64a8b107f74e04",
+      "a16b4c4cea7e44f6a4c842f1dcada118",
+      "cb3ad5a0851940518bb5cac4e9ba8c0f",
+      "92c88a97b02f46a7bc9245d3458fc5f5",
+      "54ab083b47364ae7a009ac2c3f0598e7",
+      "7b9fc73b7b814636a83827df7e5d356a",
+      "06c0081cb6194a4babe42894dc274636",
+      "ef3eca425f694baba0206695cf26c51d",
+      "3ea78aa0527b4bef93296508c3c4576a",
+      "63ca1bc71f0c4202934cec28485cd783",
+      "d780d66659c54abb8050f76382c1977e",
+      "0e94d887da4d4036863cea4b92dd3626",
+      "7e3bca239f16456a97213478b0de9069",
+      "ae41f01e3a3348c6a9b55648d7446bc0",
+      "322024394413473da38b76228fb15460",
+      "9f87075ae3e644e59f822177ca230e86",
+      "40721deb7da749639b7cc71ebcde2f39",
+      "01c4f7311301465a8eecc177c5716faa",
+      "6bfc3253231d4ac1aeaf473bbe0cda92",
+      "c2525d91cd5c484d98bfffdc7ecb6f9f",
+      "34936b0873114a3fbeb95f05d04742bd",
+      "37355fe416364972ba8f160f23e82d81",
+      "815cac26300d40fdb76d31470469d90d",
+      "937bad6f109445f3a8aa400be65aad2f",
+      "3a29ce7b402c43c78167feaae73d0afe",
+      "9c130e3147fe4710bb1c0f85ec744bf1",
+      "dfee85da3ad84e04bc6b975fb9310a5a",
+      "7fc6ccfd085947ba8972dc8e535af85d",
+      "570001c72fa841a6b69b9bc69264207f",
+      "52ae507421ad4e7d9c53fda3f4aa7be6",
+      "da0b8210d34a45e4a9a84aa435856520"
+     ]
+    }
+   },
+   "questions": {
+    "689ae9ad8a704f52add52da31713c244": {
+     "qid": "689ae9ad8a704f52add52da31713c244",
+     "word_id": "a",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "a",
+     "expected_answers": [
+      "一个"
+     ],
+     "hint": "看英文，写中文意思",
+     "answered": true,
+     "answered_attempt_id": "c7e2b1ca5806412195465578c0888d2e",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "e4a8836c1f424a31b4d84670fa6d36df": {
+     "qid": "e4a8836c1f424a31b4d84670fa6d36df",
+     "word_id": "a",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "一个",
+     "expected_answers": [
+      "a"
+     ],
+     "hint": "看中文，写英文单词",
+     "answered": true,
+     "answered_attempt_id": "befd801d24a34eac99920df8388d70b1",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "59be5ebb54f544b18034a7ca1a6949b1": {
+     "qid": "59be5ebb54f544b18034a7ca1a6949b1",
+     "word_id": "a",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "a",
+     "options": [
+      {
+       "id": "A",
+       "text": "ask"
+      },
+      {
+       "id": "B",
+       "text": "black"
+      },
+      {
+       "id": "C",
+       "text": "tall"
+      },
+      {
+       "id": "D",
+       "text": "a"
+      }
+     ],
+     "correct_option_id": "D",
+     "expected_answers": [
+      "D"
+     ],
+     "answered": true,
+     "answered_attempt_id": "c78eb50086a84c1c96c9815b24efdd48",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "6003e0654d684e0db0ed6259d2d46fef": {
+     "qid": "6003e0654d684e0db0ed6259d2d46fef",
+     "word_id": "afternoon",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "afternoon",
+     "expected_answers": [
+      "下午"
+     ],
+     "hint": "看英文，写中文意思",
+     "answered": true,
+     "answered_attempt_id": "353d3f65eb0e4a6eaa715aededf8cb0e",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "d4f52414caa54bb485280090a038930b": {
+     "qid": "d4f52414caa54bb485280090a038930b",
+     "word_id": "afternoon",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "下午",
+     "expected_answers": [
+      "afternoon"
+     ],
+     "hint": "看中文，写英文单词",
+     "answered": true,
+     "answered_attempt_id": "f0ca4fdee4a34e858cdd192ab5581ff0",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "a147bfa2a5804c22a249834ba8e6e407": {
+     "qid": "a147bfa2a5804c22a249834ba8e6e407",
+     "word_id": "afternoon",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "afternoon",
+     "options": [
+      {
+       "id": "A",
+       "text": "milk"
+      },
+      {
+       "id": "B",
+       "text": "bad"
+      },
+      {
+       "id": "C",
+       "text": "afternoon"
+      },
+      {
+       "id": "D",
+       "text": "come"
+      }
+     ],
+     "correct_option_id": "C",
+     "expected_answers": [
+      "C"
+     ],
+     "answered": true,
+     "answered_attempt_id": "ecf5b3b0d28c49ca8d166f67092fcccd",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "16697296475c4512be1a137610d34583": {
+     "qid": "16697296475c4512be1a137610d34583",
+     "word_id": "am",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "am",
+     "expected_answers": [
+      "是（我）",
+      "是"
+     ],
+     "hint": "看英文，写中文意思",
+     "answered": true,
+     "answered_attempt_id": "1b6d35a8d7574b238ce26c55cfd2cdc9",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "68dc213fb8f5433f83884d932e622286": {
+     "qid": "68dc213fb8f5433f83884d932e622286",
+     "word_id": "am",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "是（我）",
+     "expected_answers": [
+      "am"
+     ],
+     "hint": "看中文，写英文单词",
+     "answered": true,
+     "answered_attempt_id": "4739907309e641af87e26d904576287a",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "976bb3bdeffe46eeae31de2a270a2ce4": {
+     "qid": "976bb3bdeffe46eeae31de2a270a2ce4",
+     "word_id": "am",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "am",
+     "options": [
+      {
+       "id": "A",
+       "text": "am"
+      },
+      {
+       "id": "B",
+       "text": "bag"
+      },
+      {
+       "id": "C",
+       "text": "see"
+      },
+      {
+       "id": "D",
+       "text": "father"
+      }
+     ],
+     "correct_option_id": "A",
+     "expected_answers": [
+      "A"
+     ],
+     "answered": true,
+     "answered_attempt_id": "816d600cda2041d3bcc628cbe0342155",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "9ded442618194f71a7dfd603e8c1bcca": {
+     "qid": "9ded442618194f71a7dfd603e8c1bcca",
+     "word_id": "and",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "and",
+     "expected_answers": [
+      "和",
+      "并且"
+     ],
+     "hint": "看英文，写中文意思",
+     "answered": true,
+     "answered_attempt_id": "a51820c9dde74a19b47b31ab1a0d55bb",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "aacf641b41cd424ca011903a4ba56d5b": {
+     "qid": "aacf641b41cd424ca011903a4ba56d5b",
+     "word_id": "and",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "和",
+     "expected_answers": [
+      "and"
+     ],
+     "hint": "看中文，写英文单词",
+     "answered": true,
+     "answered_attempt_id": "01b543bbbe9f4e9cb1e6caf4dcfa9b1b",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "8093fcdf8a35424eb3d7d0bb6d40f4e3": {
+     "qid": "8093fcdf8a35424eb3d7d0bb6d40f4e3",
+     "word_id": "and",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "and",
+     "options": [
+      {
+       "id": "A",
+       "text": "this"
+      },
+      {
+       "id": "B",
+       "text": "fast"
+      },
+      {
+       "id": "C",
+       "text": "and"
+      },
+      {
+       "id": "D",
+       "text": "for"
+      }
+     ],
+     "correct_option_id": "C",
+     "expected_answers": [
+      "C"
+     ],
+     "answered": true,
+     "answered_attempt_id": "6e3766414957464bb0429d11ca25dfa0",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "e04485add3ce4651866c309acd564b8c": {
+     "qid": "e04485add3ce4651866c309acd564b8c",
+     "word_id": "answer",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "answer",
+     "expected_answers": [
+      "回答",
+      "答案"
+     ],
+     "hint": "看英文，写中文意思",
+     "answered": true,
+     "answered_attempt_id": "e5c97832d6f54bd79d826e0130361107",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "7f16e098635e452080aabc752b2188da": {
+     "qid": "7f16e098635e452080aabc752b2188da",
+     "word_id": "answer",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "回答",
+     "expected_answers": [
+      "answer"
+     ],
+     "hint": "看中文，写英文单词",
+     "answered": true,
+     "answered_attempt_id": "cef7bc7659a747a28ad18a59b1c45a2c",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "e30b3cbd19d14446878c5ed1209c9165": {
+     "qid": "e30b3cbd19d14446878c5ed1209c9165",
+     "word_id": "answer",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "answer",
+     "options": [
+      {
+       "id": "A",
+       "text": "tea"
+      },
+      {
+       "id": "B",
+       "text": "our"
+      },
+      {
+       "id": "C",
+       "text": "five"
+      },
+      {
+       "id": "D",
+       "text": "answer"
+      }
+     ],
+     "correct_option_id": "D",
+     "expected_answers": [
+      "D"
+     ],
+     "answered": true,
+     "answered_attempt_id": "b646fa96a0124741ba703ec513ecf915",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "3bbccb4b33944230b62a7817ceb954eb": {
+     "qid": "3bbccb4b33944230b62a7817ceb954eb",
+     "word_id": "answer",
+     "question_type": "cloze",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "ccaecf1cb5804f4aa2f36e370da4add1",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:00:00+08:00",
+     "prompt": "I can ______ every day.",
+     "sentence": "I can ______ every day.",
+     "hint": "提示：回答",
+     "expected_answers": [
+      "answer"
+     ],
+     "answered": true,
+     "answered_attempt_id": "8e68cebd0bf24f8f87c2f9ca0572b078",
+     "answered_at": "2026-12-24T09:05:00+08:00"
+    },
+    "84e4b0d6c5864a3185bf1e1e2fa36210": {
+     "qid": "84e4b0d6c5864a3185bf1e1e2fa36210",
+     "word_id": "afternoon",
+     "question_type": "zh_to_en",
+     "mode": "redo",
+     "phase": "redo",
+     "session_id": "9f3c56e3fddc490c8e90df9e1574b918",
+     "child_id": "default",
+     "created_at": "2026-12-24T09:30:00+08:00",
+     "prompt": "下午",
+     "expected_answers": [
+      "afternoon"
+     ],
+     "hint": "看中文，写英文单词",
+     "answered": true,
+     "answered_attempt_id": "f918fe45bbbe4ad4ab37d894b4d18136",
+     "answered_at": "2026-12-24T09:31:00+08:00"
+    },
+    "40ed0025c2ec43ceafc102c9298c46a6": {
+     "qid": "40ed0025c2ec43ceafc102c9298c46a6",
+     "word_id": "afternoon",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "afternoon",
+     "expected_answers": [
+      "下午"
+     ],
+     "hint": "看英文，写中文意思"
+    },
+    "45f06d2f5c9f4b4188b0733757a357bc": {
+     "qid": "45f06d2f5c9f4b4188b0733757a357bc",
+     "word_id": "afternoon",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "下午",
+     "expected_answers": [
+      "afternoon"
+     ],
+     "hint": "看中文，写英文单词"
+    },
+    "571f28a9a89643908a64a8b107f74e04": {
+     "qid": "571f28a9a89643908a64a8b107f74e04",
+     "word_id": "afternoon",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "afternoon",
+     "options": [
+      {
+       "id": "A",
+       "text": "room"
+      },
+      {
+       "id": "B",
+       "text": "but"
+      },
+      {
+       "id": "C",
+       "text": "afternoon"
+      },
+      {
+       "id": "D",
+       "text": "window"
+      }
+     ],
+     "correct_option_id": "C",
+     "expected_answers": [
+      "C"
+     ]
+    },
+    "a16b4c4cea7e44f6a4c842f1dcada118": {
+     "qid": "a16b4c4cea7e44f6a4c842f1dcada118",
+     "word_id": "a",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "a",
+     "expected_answers": [
+      "一个"
+     ],
+     "hint": "看英文，写中文意思"
+    },
+    "cb3ad5a0851940518bb5cac4e9ba8c0f": {
+     "qid": "cb3ad5a0851940518bb5cac4e9ba8c0f",
+     "word_id": "a",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "一个",
+     "expected_answers": [
+      "a"
+     ],
+     "hint": "看中文，写英文单词"
+    },
+    "92c88a97b02f46a7bc9245d3458fc5f5": {
+     "qid": "92c88a97b02f46a7bc9245d3458fc5f5",
+     "word_id": "a",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "a",
+     "options": [
+      {
+       "id": "A",
+       "text": "sit"
+      },
+      {
+       "id": "B",
+       "text": "a"
+      },
+      {
+       "id": "C",
+       "text": "face"
+      },
+      {
+       "id": "D",
+       "text": "under"
+      }
+     ],
+     "correct_option_id": "B",
+     "expected_answers": [
+      "B"
+     ]
+    },
+    "54ab083b47364ae7a009ac2c3f0598e7": {
+     "qid": "54ab083b47364ae7a009ac2c3f0598e7",
+     "word_id": "am",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "am",
+     "expected_answers": [
+      "是（我）",
+      "是"
+     ],
+     "hint": "看英文，写中文意思"
+    },
+    "7b9fc73b7b814636a83827df7e5d356a": {
+     "qid": "7b9fc73b7b814636a83827df7e5d356a",
+     "word_id": "am",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "是（我）",
+     "expected_answers": [
+      "am"
+     ],
+     "hint": "看中文，写英文单词"
+    },
+    "06c0081cb6194a4babe42894dc274636": {
+     "qid": "06c0081cb6194a4babe42894dc274636",
+     "word_id": "am",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "am",
+     "options": [
+      {
+       "id": "A",
+       "text": "am"
+      },
+      {
+       "id": "B",
+       "text": "day"
+      },
+      {
+       "id": "C",
+       "text": "woman"
+      },
+      {
+       "id": "D",
+       "text": "look"
+      }
+     ],
+     "correct_option_id": "A",
+     "expected_answers": [
+      "A"
+     ]
+    },
+    "ef3eca425f694baba0206695cf26c51d": {
+     "qid": "ef3eca425f694baba0206695cf26c51d",
+     "word_id": "and",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "and",
+     "expected_answers": [
+      "和",
+      "并且"
+     ],
+     "hint": "看英文，写中文意思"
+    },
+    "3ea78aa0527b4bef93296508c3c4576a": {
+     "qid": "3ea78aa0527b4bef93296508c3c4576a",
+     "word_id": "and",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "和",
+     "expected_answers": [
+      "and"
+     ],
+     "hint": "看中文，写英文单词"
+    },
+    "63ca1bc71f0c4202934cec28485cd783": {
+     "qid": "63ca1bc71f0c4202934cec28485cd783",
+     "word_id": "and",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "and",
+     "options": [
+      {
+       "id": "A",
+       "text": "minute"
+      },
+      {
+       "id": "B",
+       "text": "hear"
+      },
+      {
+       "id": "C",
+       "text": "and"
+      },
+      {
+       "id": "D",
+       "text": "of"
+      }
+     ],
+     "correct_option_id": "C",
+     "expected_answers": [
+      "C"
+     ]
+    },
+    "d780d66659c54abb8050f76382c1977e": {
+     "qid": "d780d66659c54abb8050f76382c1977e",
+     "word_id": "answer",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "answer",
+     "expected_answers": [
+      "回答",
+      "答案"
+     ],
+     "hint": "看英文，写中文意思"
+    },
+    "0e94d887da4d4036863cea4b92dd3626": {
+     "qid": "0e94d887da4d4036863cea4b92dd3626",
+     "word_id": "answer",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "回答",
+     "expected_answers": [
+      "answer"
+     ],
+     "hint": "看中文，写英文单词"
+    },
+    "7e3bca239f16456a97213478b0de9069": {
+     "qid": "7e3bca239f16456a97213478b0de9069",
+     "word_id": "answer",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "answer",
+     "options": [
+      {
+       "id": "A",
+       "text": "white"
+      },
+      {
+       "id": "B",
+       "text": "winter"
+      },
+      {
+       "id": "C",
+       "text": "answer"
+      },
+      {
+       "id": "D",
+       "text": "sad"
+      }
+     ],
+     "correct_option_id": "C",
+     "expected_answers": [
+      "C"
+     ]
+    },
+    "ae41f01e3a3348c6a9b55648d7446bc0": {
+     "qid": "ae41f01e3a3348c6a9b55648d7446bc0",
+     "word_id": "answer",
+     "question_type": "cloze",
+     "mode": "regular",
+     "phase": "review",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "I can ______ every day.",
+     "sentence": "I can ______ every day.",
+     "hint": "提示：回答",
+     "expected_answers": [
+      "answer"
+     ]
+    },
+    "322024394413473da38b76228fb15460": {
+     "qid": "322024394413473da38b76228fb15460",
+     "word_id": "all",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "all",
+     "expected_answers": [
+      "全部",
+      "所有"
+     ],
+     "hint": "看英文，写中文意思"
+    },
+    "9f87075ae3e644e59f822177ca230e86": {
+     "qid": "9f87075ae3e644e59f822177ca230e86",
+     "word_id": "all",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "全部",
+     "expected_answers": [
+      "all"
+     ],
+     "hint": "看中文，写英文单词"
+    },
+    "40721deb7da749639b7cc71ebcde2f39": {
+     "qid": "40721deb7da749639b7cc71ebcde2f39",
+     "word_id": "all",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "all",
+     "options": [
+      {
+       "id": "A",
+       "text": "house"
+      },
+      {
+       "id": "B",
+       "text": "all"
+      },
+      {
+       "id": "C",
+       "text": "winter"
+      },
+      {
+       "id": "D",
+       "text": "nine"
+      }
+     ],
+     "correct_option_id": "B",
+     "expected_answers": [
+      "B"
+     ]
+    },
+    "01c4f7311301465a8eecc177c5716faa": {
+     "qid": "01c4f7311301465a8eecc177c5716faa",
+     "word_id": "apple",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "apple",
+     "expected_answers": [
+      "苹果"
+     ],
+     "hint": "看英文，写中文意思"
+    },
+    "6bfc3253231d4ac1aeaf473bbe0cda92": {
+     "qid": "6bfc3253231d4ac1aeaf473bbe0cda92",
+     "word_id": "apple",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "苹果",
+     "expected_answers": [
+      "apple"
+     ],
+     "hint": "看中文，写英文单词"
+    },
+    "c2525d91cd5c484d98bfffdc7ecb6f9f": {
+     "qid": "c2525d91cd5c484d98bfffdc7ecb6f9f",
+     "word_id": "apple",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "apple",
+     "options": [
+      {
+       "id": "A",
+       "text": "her"
+      },
+      {
+       "id": "B",
+       "text": "apple"
+      },
+      {
+       "id": "C",
+       "text": "blue"
+      },
+      {
+       "id": "D",
+       "text": "love"
+      }
+     ],
+     "correct_option_id": "B",
+     "expected_answers": [
+      "B"
+     ]
+    },
+    "34936b0873114a3fbeb95f05d04742bd": {
+     "qid": "34936b0873114a3fbeb95f05d04742bd",
+     "word_id": "apple",
+     "question_type": "cloze",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "I eat an ______ every day.",
+     "sentence": "I eat an ______ every day.",
+     "hint": "提示：苹果",
+     "expected_answers": [
+      "apple"
+     ]
+    },
+    "37355fe416364972ba8f160f23e82d81": {
+     "qid": "37355fe416364972ba8f160f23e82d81",
+     "word_id": "are",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "are",
+     "expected_answers": [
+      "是（你/我们/他们）",
+      "是"
+     ],
+     "hint": "看英文，写中文意思"
+    },
+    "815cac26300d40fdb76d31470469d90d": {
+     "qid": "815cac26300d40fdb76d31470469d90d",
+     "word_id": "are",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "是（你/我们/他们）",
+     "expected_answers": [
+      "are"
+     ],
+     "hint": "看中文，写英文单词"
+    },
+    "937bad6f109445f3a8aa400be65aad2f": {
+     "qid": "937bad6f109445f3a8aa400be65aad2f",
+     "word_id": "are",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "are",
+     "options": [
+      {
+       "id": "A",
+       "text": "put"
+      },
+      {
+       "id": "B",
+       "text": "school"
+      },
+      {
+       "id": "C",
+       "text": "head"
+      },
+      {
+       "id": "D",
+       "text": "are"
+      }
+     ],
+     "correct_option_id": "D",
+     "expected_answers": [
+      "D"
+     ]
+    },
+    "3a29ce7b402c43c78167feaae73d0afe": {
+     "qid": "3a29ce7b402c43c78167feaae73d0afe",
+     "word_id": "ask",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "ask",
+     "expected_answers": [
+      "问",
+      "要求"
+     ],
+     "hint": "看英文，写中文意思"
+    },
+    "9c130e3147fe4710bb1c0f85ec744bf1": {
+     "qid": "9c130e3147fe4710bb1c0f85ec744bf1",
+     "word_id": "ask",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "问",
+     "expected_answers": [
+      "ask"
+     ],
+     "hint": "看中文，写英文单词"
+    },
+    "dfee85da3ad84e04bc6b975fb9310a5a": {
+     "qid": "dfee85da3ad84e04bc6b975fb9310a5a",
+     "word_id": "ask",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "ask",
+     "options": [
+      {
+       "id": "A",
+       "text": "help"
+      },
+      {
+       "id": "B",
+       "text": "foot"
+      },
+      {
+       "id": "C",
+       "text": "ask"
+      },
+      {
+       "id": "D",
+       "text": "play"
+      }
+     ],
+     "correct_option_id": "C",
+     "expected_answers": [
+      "C"
+     ]
+    },
+    "7fc6ccfd085947ba8972dc8e535af85d": {
+     "qid": "7fc6ccfd085947ba8972dc8e535af85d",
+     "word_id": "ask",
+     "question_type": "cloze",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "I can ______ every day.",
+     "sentence": "I can ______ every day.",
+     "hint": "提示：问",
+     "expected_answers": [
+      "ask"
+     ]
+    },
+    "570001c72fa841a6b69b9bc69264207f": {
+     "qid": "570001c72fa841a6b69b9bc69264207f",
+     "word_id": "at",
+     "question_type": "en_to_zh",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "at",
+     "expected_answers": [
+      "在（某处/某时）",
+      "在"
+     ],
+     "hint": "看英文，写中文意思"
+    },
+    "52ae507421ad4e7d9c53fda3f4aa7be6": {
+     "qid": "52ae507421ad4e7d9c53fda3f4aa7be6",
+     "word_id": "at",
+     "question_type": "zh_to_en",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "在（某处/某时）",
+     "expected_answers": [
+      "at"
+     ],
+     "hint": "看中文，写英文单词"
+    },
+    "da0b8210d34a45e4a9a84aa435856520": {
+     "qid": "da0b8210d34a45e4a9a84aa435856520",
+     "word_id": "at",
+     "question_type": "audio_choice",
+     "mode": "regular",
+     "phase": "new",
+     "session_id": "2b344238db7e4a8bbc987d38c9620b43",
+     "child_id": "default",
+     "created_at": "2026-12-25T09:00:00+08:00",
+     "prompt": "听发音，选出听到的单词",
+     "audio_text": "at",
+     "options": [
+      {
+       "id": "A",
+       "text": "twelve"
+      },
+      {
+       "id": "B",
+       "text": "girl"
+      },
+      {
+       "id": "C",
+       "text": "at"
+      },
+      {
+       "id": "D",
+       "text": "you"
+      }
+     ],
+     "correct_option_id": "C",
+     "expected_answers": [
+      "C"
+     ]
     }
    }
   }
