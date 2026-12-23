@@ -125,6 +125,17 @@ def test_failure_keeps_previous_output():
         assert not any(n.startswith(".logsplit-") for n in os.listdir(tmp)), "临时目录应清理干净"
 
 
+def test_backup_name_collision_handled():
+    """上次崩溃留下的同名备份目录不应挡住这次的替换。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "out")
+        split_by_day(_write(tmp, "day1.log", SAMPLE), out)
+        os.makedirs(f"{out}.old-{os.getpid()}")  # 伪造同名遗留备份
+
+        split_by_day(_write(tmp, "day2.log", "2026-12-23 07:00:00 INFO x\n"), out)
+        assert sorted(os.listdir(out)) == ["20261223.log"], os.listdir(out)
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for fn in tests:

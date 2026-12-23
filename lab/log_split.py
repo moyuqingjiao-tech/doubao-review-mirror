@@ -43,7 +43,12 @@ def _replace_dir(tmp_dir, out_dir):
     """
     backup = None
     if os.path.exists(out_dir):
+        # 备份名不能和已有目录撞车（上次崩溃可能留下同名备份），撞了就往后顺延
         backup = f"{out_dir}.old-{os.getpid()}"
+        n = 0
+        while os.path.exists(backup):
+            n += 1
+            backup = f"{out_dir}.old-{os.getpid()}-{n}"
         os.rename(out_dir, backup)
     try:
         os.rename(tmp_dir, out_dir)
