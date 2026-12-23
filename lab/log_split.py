@@ -5,6 +5,8 @@
 
 import os
 import re
+import shutil
+import tempfile
 from contextlib import ExitStack
 from datetime import datetime
 
@@ -34,31 +36,66 @@ def _level_of(line):
     return None
 
 
+def _replace_dir(tmp_dir, out_dir):
+    """用 tmp_dir 整体替换 out_dir：旧目录先改名挪开，换好后再删。
+
+    中途失败时旧目录还在（只是改了名），不会出现“删了旧的、新的没换上”的空窗。
+    """
+    backup = None
+    if os.path.exists(out_dir):
+        backup = f"{out_dir}.old-{os.getpid()}"
+        os.rename(out_dir, backup)
+    try:
+        os.rename(tmp_dir, out_dir)
+    except OSError:
+        if backup:
+            os.rename(backup, out_dir)
+        raise
+    if backup:
+        shutil.rmtree(backup, ignore_errors=True)
+
+
 def split_by_day(src_path, out_dir, date_prefix=False):
-    """按行首日期切分写入 out_dir，返回 (各级统计, 被跳过的行数)。"""
+    """按行首日期切分写入 out_dir，返回 (各级统计, 被跳过的行数)。
+
+    先写到同级的临时目录，全部成功后再整体替换 out_dir：
+    重复运行不会残留上一次的日期文件，中途失败也不会破坏原有内容。
+    """
     stats = {}
     skipped = 0
     handles = {}
-    os.makedirs(out_dir, exist_ok=True)
+    out_dir = os.path.abspath(out_dir)
+    parent = os.path.dirname(out_dir)
+    if not parent or parent == out_dir:
+        raise ValueError(f"输出目录不能是根目录: {out_dir}")
+    os.makedirs(parent, exist_ok=True)
 
-    with ExitStack() as stack:
-        with open(src_path, "r", encoding="utf-8") as source:
-            for line in source:
-                match = DATE_RE.match(line)
-                if not match or not _valid_day(match.group(1)):
-                    skipped += 1
-                    continue
-                day = match.group(1)
-                if day not in handles:
-                    name = f"{day}.log" if date_prefix else f"{day.replace('-', '')}.log"
-                    handles[day] = stack.enter_context(
-                        open(os.path.join(out_dir, name), "w", encoding="utf-8")
-                    )
-                handles[day].write(line)
+    tmp_dir = tempfile.mkdtemp(prefix=".logsplit-", dir=parent)
+    try:
+        with ExitStack() as stack:
+            with open(src_path, "r", encoding="utf-8") as source:
+                for line in source:
+                    match = DATE_RE.match(line)
+                    if not match or not _valid_day(match.group(1)):
+                        skipped += 1
+                        continue
+                    day = match.group(1)
+                    if day not in handles:
+                        name = f"{day}.log" if date_prefix else f"{day.replace('-', '')}.log"
+                        handles[day] = stack.enter_context(
+                            open(os.path.join(tmp_dir, name), "w", encoding="utf-8")
+                        )
+                    handles[day].write(line)
 
-                level = _level_of(line)
-                if level:
-                    stats[level] = stats.get(level, 0) + 1
+                    level = _level_of(line)
+                    if level:
+                        stats[level] = stats.get(level, 0) + 1
+
+        _replace_dir(tmp_dir, out_dir)
+        tmp_dir = None  # 已改名成正式目录，不再清理
+    finally:
+        if tmp_dir:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
 
     return stats, skipped
 

@@ -92,6 +92,39 @@ def test_report_stable_order():
     assert report({"ZZZ": 1, "ERROR": 2}) == "ERROR: 2\nZZZ: 1"
 
 
+def test_rerun_leaves_no_stale_files():
+    """第二次运行的输入没有 12-20，输出目录里旧的 20261220.log 必须消失。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "out")
+        split_by_day(_write(tmp, "day1.log", SAMPLE), out)
+        assert "20261220.log" in os.listdir(out)
+
+        split_by_day(
+            _write(tmp, "day2.log", "2026-12-22 08:00:00 ERROR only new day\n"),
+            out,
+        )
+        assert sorted(os.listdir(out)) == ["20261222.log"], os.listdir(out)
+        assert not any(n.startswith(".logsplit-") for n in os.listdir(tmp)), "临时目录应清理干净"
+
+
+def test_failure_keeps_previous_output():
+    """源文件不存在时直接报错，原有输出目录不能被破坏，也不能留临时目录。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "out")
+        split_by_day(_write(tmp, "day1.log", SAMPLE), out)
+        before = sorted(os.listdir(out))
+
+        try:
+            split_by_day(os.path.join(tmp, "missing.log"), out)
+        except OSError:
+            pass
+        else:
+            raise AssertionError("源文件不存在时应抛 OSError")
+
+        assert sorted(os.listdir(out)) == before, f"原有输出被破坏：{os.listdir(out)}"
+        assert not any(n.startswith(".logsplit-") for n in os.listdir(tmp)), "临时目录应清理干净"
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for fn in tests:
