@@ -1,0 +1,49 @@
+{
+ "session_day1": {
+  "session_id": "37528582d0d84780aed3bbd43138993d",
+  "date": "2026-12-24",
+  "new_target": 5,
+  "new_assigned": [
+   "a",
+   "afternoon",
+   "am",
+   "and",
+   "answer"
+  ],
+  "insufficient_new": false,
+  "review_words": [],
+  "redo_words": []
+ },
+ "session_day2": {
+  "session_id": "fb4711a8315648b49040252e2ec3bef4",
+  "date": "2026-12-25",
+  "new_target": 5,
+  "new_assigned": [
+   "all",
+   "apple",
+   "are",
+   "ask",
+   "at"
+  ],
+  "review_words": [
+   "afternoon"
+  ],
+  "redo_words": []
+ },
+ "wrong_book": [
+  {
+   "status": "learning",
+   "consecutive_correct": 0,
+   "interval_level": 0,
+   "review_interval_days": 1,
+   "due_date": "2026-12-25",
+   "wrong_count": 3,
+   "last_wrong_at": "2026-12-24T09:05:00+08:00",
+   "last_answered_at": "2026-12-24T09:31:00+08:00",
+   "needs_redo": false,
+   "total_attempts": 4,
+   "correct_attempts": 1,
+   "word_id": "afternoon"
+  }
+ ]
+}

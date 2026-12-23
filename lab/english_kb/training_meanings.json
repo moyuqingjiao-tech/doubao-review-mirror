@@ -1,0 +1,3596 @@
+{
+ "i": {
+  "meanings": [
+   "我"
+  ],
+  "accepted_answers": [
+   "我"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "you": {
+  "meanings": [
+   "你",
+   "你们"
+  ],
+  "accepted_answers": [
+   "你",
+   "你们"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "he": {
+  "meanings": [
+   "他"
+  ],
+  "accepted_answers": [
+   "他"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "she": {
+  "meanings": [
+   "她"
+  ],
+  "accepted_answers": [
+   "她"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "it": {
+  "meanings": [
+   "它"
+  ],
+  "accepted_answers": [
+   "它"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "we": {
+  "meanings": [
+   "我们"
+  ],
+  "accepted_answers": [
+   "我们"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "they": {
+  "meanings": [
+   "他们"
+  ],
+  "accepted_answers": [
+   "他们"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "me": {
+  "meanings": [
+   "我（宾格）"
+  ],
+  "accepted_answers": [
+   "我（宾格）",
+   "我"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "him": {
+  "meanings": [
+   "他（宾格）"
+  ],
+  "accepted_answers": [
+   "他（宾格）",
+   "他"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "her": {
+  "meanings": [
+   "她（宾格）",
+   "她的"
+  ],
+  "accepted_answers": [
+   "她（宾格）",
+   "她",
+   "她的"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "us": {
+  "meanings": [
+   "我们（宾格）"
+  ],
+  "accepted_answers": [
+   "我们（宾格）",
+   "我们"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "them": {
+  "meanings": [
+   "他们（宾格）"
+  ],
+  "accepted_answers": [
+   "他们（宾格）",
+   "他们"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "my": {
+  "meanings": [
+   "我的"
+  ],
+  "accepted_answers": [
+   "我的"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "your": {
+  "meanings": [
+   "你的",
+   "你们的"
+  ],
+  "accepted_answers": [
+   "你的",
+   "你们的"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "his": {
+  "meanings": [
+   "他的"
+  ],
+  "accepted_answers": [
+   "他的"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "its": {
+  "meanings": [
+   "它的"
+  ],
+  "accepted_answers": [
+   "它的"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "our": {
+  "meanings": [
+   "我们的"
+  ],
+  "accepted_answers": [
+   "我们的"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "their": {
+  "meanings": [
+   "他们的"
+  ],
+  "accepted_answers": [
+   "他们的"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "this": {
+  "meanings": [
+   "这个"
+  ],
+  "accepted_answers": [
+   "这个"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "that": {
+  "meanings": [
+   "那个"
+  ],
+  "accepted_answers": [
+   "那个"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "these": {
+  "meanings": [
+   "这些"
+  ],
+  "accepted_answers": [
+   "这些"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "those": {
+  "meanings": [
+   "那些"
+  ],
+  "accepted_answers": [
+   "那些"
+  ],
+  "part_of_speech": "pronoun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "a": {
+  "meanings": [
+   "一个"
+  ],
+  "accepted_answers": [
+   "一个"
+  ],
+  "part_of_speech": "determiner",
+  "source": "seed_review",
+  "verified": true
+ },
+ "an": {
+  "meanings": [
+   "一个（元音前）"
+  ],
+  "accepted_answers": [
+   "一个（元音前）",
+   "一个"
+  ],
+  "part_of_speech": "determiner",
+  "source": "seed_review",
+  "verified": true
+ },
+ "the": {
+  "meanings": [
+   "这",
+   "那（特指）"
+  ],
+  "accepted_answers": [
+   "这",
+   "那（特指）",
+   "那"
+  ],
+  "part_of_speech": "determiner",
+  "source": "seed_review",
+  "verified": true
+ },
+ "some": {
+  "meanings": [
+   "一些"
+  ],
+  "accepted_answers": [
+   "一些"
+  ],
+  "part_of_speech": "determiner",
+  "source": "seed_review",
+  "verified": true
+ },
+ "many": {
+  "meanings": [
+   "许多"
+  ],
+  "accepted_answers": [
+   "许多"
+  ],
+  "part_of_speech": "determiner",
+  "source": "seed_review",
+  "verified": true
+ },
+ "all": {
+  "meanings": [
+   "全部",
+   "所有"
+  ],
+  "accepted_answers": [
+   "全部",
+   "所有"
+  ],
+  "part_of_speech": "determiner",
+  "source": "seed_review",
+  "verified": true
+ },
+ "no": {
+  "meanings": [
+   "没有",
+   "不"
+  ],
+  "accepted_answers": [
+   "没有",
+   "不"
+  ],
+  "part_of_speech": "determiner",
+  "source": "seed_review",
+  "verified": true
+ },
+ "not": {
+  "meanings": [
+   "不",
+   "没有"
+  ],
+  "accepted_answers": [
+   "不",
+   "没有"
+  ],
+  "part_of_speech": "determiner",
+  "source": "seed_review",
+  "verified": true
+ },
+ "yes": {
+  "meanings": [
+   "是的"
+  ],
+  "accepted_answers": [
+   "是的"
+  ],
+  "part_of_speech": "determiner",
+  "source": "seed_review",
+  "verified": true
+ },
+ "am": {
+  "meanings": [
+   "是（我）"
+  ],
+  "accepted_answers": [
+   "是（我）",
+   "是"
+  ],
+  "part_of_speech": "be",
+  "source": "seed_review",
+  "verified": true
+ },
+ "is": {
+  "meanings": [
+   "是（他/她/它）"
+  ],
+  "accepted_answers": [
+   "是（他/她/它）",
+   "是"
+  ],
+  "part_of_speech": "be",
+  "source": "seed_review",
+  "verified": true
+ },
+ "are": {
+  "meanings": [
+   "是（你/我们/他们）"
+  ],
+  "accepted_answers": [
+   "是（你/我们/他们）",
+   "是"
+  ],
+  "part_of_speech": "be",
+  "source": "seed_review",
+  "verified": true
+ },
+ "be": {
+  "meanings": [
+   "是",
+   "成为"
+  ],
+  "accepted_answers": [
+   "是",
+   "成为"
+  ],
+  "part_of_speech": "be",
+  "source": "seed_review",
+  "verified": true
+ },
+ "do": {
+  "meanings": [
+   "做",
+   "助动词"
+  ],
+  "accepted_answers": [
+   "做",
+   "助动词"
+  ],
+  "part_of_speech": "be",
+  "source": "seed_review",
+  "verified": true
+ },
+ "does": {
+  "meanings": [
+   "做（第三人称单数）"
+  ],
+  "accepted_answers": [
+   "做（第三人称单数）",
+   "做"
+  ],
+  "part_of_speech": "be",
+  "source": "seed_review",
+  "verified": true
+ },
+ "can": {
+  "meanings": [
+   "能",
+   "会"
+  ],
+  "accepted_answers": [
+   "能",
+   "会"
+  ],
+  "part_of_speech": "be",
+  "source": "seed_review",
+  "verified": true
+ },
+ "have": {
+  "meanings": [
+   "有",
+   "吃"
+  ],
+  "accepted_answers": [
+   "有",
+   "吃"
+  ],
+  "part_of_speech": "be",
+  "source": "seed_review",
+  "verified": true
+ },
+ "has": {
+  "meanings": [
+   "有（第三人称单数）"
+  ],
+  "accepted_answers": [
+   "有（第三人称单数）",
+   "有"
+  ],
+  "part_of_speech": "be",
+  "source": "seed_review",
+  "verified": true
+ },
+ "what": {
+  "meanings": [
+   "什么"
+  ],
+  "accepted_answers": [
+   "什么"
+  ],
+  "part_of_speech": "question_word",
+  "source": "seed_review",
+  "verified": true
+ },
+ "where": {
+  "meanings": [
+   "哪里"
+  ],
+  "accepted_answers": [
+   "哪里"
+  ],
+  "part_of_speech": "question_word",
+  "source": "seed_review",
+  "verified": true
+ },
+ "who": {
+  "meanings": [
+   "谁"
+  ],
+  "accepted_answers": [
+   "谁"
+  ],
+  "part_of_speech": "question_word",
+  "source": "seed_review",
+  "verified": true
+ },
+ "when": {
+  "meanings": [
+   "什么时候"
+  ],
+  "accepted_answers": [
+   "什么时候"
+  ],
+  "part_of_speech": "question_word",
+  "source": "seed_review",
+  "verified": true
+ },
+ "why": {
+  "meanings": [
+   "为什么"
+  ],
+  "accepted_answers": [
+   "为什么"
+  ],
+  "part_of_speech": "question_word",
+  "source": "seed_review",
+  "verified": true
+ },
+ "how": {
+  "meanings": [
+   "怎样",
+   "多么"
+  ],
+  "accepted_answers": [
+   "怎样",
+   "多么"
+  ],
+  "part_of_speech": "question_word",
+  "source": "seed_review",
+  "verified": true
+ },
+ "which": {
+  "meanings": [
+   "哪一个"
+  ],
+  "accepted_answers": [
+   "哪一个"
+  ],
+  "part_of_speech": "question_word",
+  "source": "seed_review",
+  "verified": true
+ },
+ "one": {
+  "meanings": [
+   "一"
+  ],
+  "accepted_answers": [
+   "一"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "two": {
+  "meanings": [
+   "二"
+  ],
+  "accepted_answers": [
+   "二"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "three": {
+  "meanings": [
+   "三"
+  ],
+  "accepted_answers": [
+   "三"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "four": {
+  "meanings": [
+   "四"
+  ],
+  "accepted_answers": [
+   "四"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "five": {
+  "meanings": [
+   "五"
+  ],
+  "accepted_answers": [
+   "五"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "six": {
+  "meanings": [
+   "六"
+  ],
+  "accepted_answers": [
+   "六"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "seven": {
+  "meanings": [
+   "七"
+  ],
+  "accepted_answers": [
+   "七"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "eight": {
+  "meanings": [
+   "八"
+  ],
+  "accepted_answers": [
+   "八"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "nine": {
+  "meanings": [
+   "九"
+  ],
+  "accepted_answers": [
+   "九"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "ten": {
+  "meanings": [
+   "十"
+  ],
+  "accepted_answers": [
+   "十"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "eleven": {
+  "meanings": [
+   "十一"
+  ],
+  "accepted_answers": [
+   "十一"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "twelve": {
+  "meanings": [
+   "十二"
+  ],
+  "accepted_answers": [
+   "十二"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "twenty": {
+  "meanings": [
+   "二十"
+  ],
+  "accepted_answers": [
+   "二十"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "thirty": {
+  "meanings": [
+   "三十"
+  ],
+  "accepted_answers": [
+   "三十"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "hundred": {
+  "meanings": [
+   "百",
+   "一百"
+  ],
+  "accepted_answers": [
+   "百",
+   "一百"
+  ],
+  "part_of_speech": "number",
+  "source": "seed_review",
+  "verified": true
+ },
+ "red": {
+  "meanings": [
+   "红色",
+   "红色的"
+  ],
+  "accepted_answers": [
+   "红色",
+   "红色的"
+  ],
+  "part_of_speech": "color",
+  "source": "seed_review",
+  "verified": true
+ },
+ "blue": {
+  "meanings": [
+   "蓝色",
+   "蓝色的"
+  ],
+  "accepted_answers": [
+   "蓝色",
+   "蓝色的"
+  ],
+  "part_of_speech": "color",
+  "source": "seed_review",
+  "verified": true
+ },
+ "yellow": {
+  "meanings": [
+   "黄色",
+   "黄色的"
+  ],
+  "accepted_answers": [
+   "黄色",
+   "黄色的"
+  ],
+  "part_of_speech": "color",
+  "source": "seed_review",
+  "verified": true
+ },
+ "green": {
+  "meanings": [
+   "绿色",
+   "绿色的"
+  ],
+  "accepted_answers": [
+   "绿色",
+   "绿色的"
+  ],
+  "part_of_speech": "color",
+  "source": "seed_review",
+  "verified": true
+ },
+ "black": {
+  "meanings": [
+   "黑色",
+   "黑色的"
+  ],
+  "accepted_answers": [
+   "黑色",
+   "黑色的"
+  ],
+  "part_of_speech": "color",
+  "source": "seed_review",
+  "verified": true
+ },
+ "white": {
+  "meanings": [
+   "白色",
+   "白色的"
+  ],
+  "accepted_answers": [
+   "白色",
+   "白色的"
+  ],
+  "part_of_speech": "color",
+  "source": "seed_review",
+  "verified": true
+ },
+ "pink": {
+  "meanings": [
+   "粉色",
+   "粉色的"
+  ],
+  "accepted_answers": [
+   "粉色",
+   "粉色的"
+  ],
+  "part_of_speech": "color",
+  "source": "seed_review",
+  "verified": true
+ },
+ "orange": {
+  "meanings": [
+   "橙色",
+   "橙子"
+  ],
+  "accepted_answers": [
+   "橙色",
+   "橙子"
+  ],
+  "part_of_speech": "color",
+  "source": "seed_review",
+  "verified": true
+ },
+ "brown": {
+  "meanings": [
+   "棕色",
+   "棕色的"
+  ],
+  "accepted_answers": [
+   "棕色",
+   "棕色的"
+  ],
+  "part_of_speech": "color",
+  "source": "seed_review",
+  "verified": true
+ },
+ "purple": {
+  "meanings": [
+   "紫色",
+   "紫色的"
+  ],
+  "accepted_answers": [
+   "紫色",
+   "紫色的"
+  ],
+  "part_of_speech": "color",
+  "source": "seed_review",
+  "verified": true
+ },
+ "family": {
+  "meanings": [
+   "家庭",
+   "家人"
+  ],
+  "accepted_answers": [
+   "家庭",
+   "家人"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "father": {
+  "meanings": [
+   "父亲",
+   "爸爸"
+  ],
+  "accepted_answers": [
+   "父亲",
+   "爸爸"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "mother": {
+  "meanings": [
+   "母亲",
+   "妈妈"
+  ],
+  "accepted_answers": [
+   "母亲",
+   "妈妈"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "dad": {
+  "meanings": [
+   "爸爸"
+  ],
+  "accepted_answers": [
+   "爸爸"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "mom": {
+  "meanings": [
+   "妈妈"
+  ],
+  "accepted_answers": [
+   "妈妈"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "brother": {
+  "meanings": [
+   "兄弟",
+   "哥哥",
+   "弟弟"
+  ],
+  "accepted_answers": [
+   "兄弟",
+   "哥哥",
+   "弟弟"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "sister": {
+  "meanings": [
+   "姐妹",
+   "姐姐",
+   "妹妹"
+  ],
+  "accepted_answers": [
+   "姐妹",
+   "姐姐",
+   "妹妹"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "son": {
+  "meanings": [
+   "儿子"
+  ],
+  "accepted_answers": [
+   "儿子"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "daughter": {
+  "meanings": [
+   "女儿"
+  ],
+  "accepted_answers": [
+   "女儿"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "baby": {
+  "meanings": [
+   "婴儿",
+   "宝宝"
+  ],
+  "accepted_answers": [
+   "婴儿",
+   "宝宝"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "boy": {
+  "meanings": [
+   "男孩"
+  ],
+  "accepted_answers": [
+   "男孩"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "girl": {
+  "meanings": [
+   "女孩"
+  ],
+  "accepted_answers": [
+   "女孩"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "man": {
+  "meanings": [
+   "男人",
+   "男子"
+  ],
+  "accepted_answers": [
+   "男人",
+   "男子"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "men": {
+  "meanings": [
+   "男人们（man 的复数）"
+  ],
+  "accepted_answers": [
+   "男人们（man 的复数）",
+   "男人们"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "woman": {
+  "meanings": [
+   "女人",
+   "女子"
+  ],
+  "accepted_answers": [
+   "女人",
+   "女子"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "women": {
+  "meanings": [
+   "女人们（woman 的复数）"
+  ],
+  "accepted_answers": [
+   "女人们（woman 的复数）",
+   "女人们"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "child": {
+  "meanings": [
+   "孩子"
+  ],
+  "accepted_answers": [
+   "孩子"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "children": {
+  "meanings": [
+   "孩子们"
+  ],
+  "accepted_answers": [
+   "孩子们"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "friend": {
+  "meanings": [
+   "朋友"
+  ],
+  "accepted_answers": [
+   "朋友"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "teacher": {
+  "meanings": [
+   "老师"
+  ],
+  "accepted_answers": [
+   "老师"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "student": {
+  "meanings": [
+   "学生"
+  ],
+  "accepted_answers": [
+   "学生"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "people": {
+  "meanings": [
+   "人们"
+  ],
+  "accepted_answers": [
+   "人们"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "king": {
+  "meanings": [
+   "国王"
+  ],
+  "accepted_answers": [
+   "国王"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "story": {
+  "meanings": [
+   "故事"
+  ],
+  "accepted_answers": [
+   "故事"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "country": {
+  "meanings": [
+   "国家",
+   "乡村"
+  ],
+  "accepted_answers": [
+   "国家",
+   "乡村"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "promise": {
+  "meanings": [
+   "承诺",
+   "答应"
+  ],
+  "accepted_answers": [
+   "承诺",
+   "答应"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "cat": {
+  "meanings": [
+   "猫"
+  ],
+  "accepted_answers": [
+   "猫"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "dog": {
+  "meanings": [
+   "狗"
+  ],
+  "accepted_answers": [
+   "狗"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "bird": {
+  "meanings": [
+   "鸟"
+  ],
+  "accepted_answers": [
+   "鸟"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "fish": {
+  "meanings": [
+   "鱼",
+   "钓鱼"
+  ],
+  "accepted_answers": [
+   "鱼",
+   "钓鱼"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "horse": {
+  "meanings": [
+   "马"
+  ],
+  "accepted_answers": [
+   "马"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "sheep": {
+  "meanings": [
+   "绵羊"
+  ],
+  "accepted_answers": [
+   "绵羊"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "tiger": {
+  "meanings": [
+   "老虎"
+  ],
+  "accepted_answers": [
+   "老虎"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "monkey": {
+  "meanings": [
+   "猴子"
+  ],
+  "accepted_answers": [
+   "猴子"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "panda": {
+  "meanings": [
+   "熊猫"
+  ],
+  "accepted_answers": [
+   "熊猫"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "rabbit": {
+  "meanings": [
+   "兔子"
+  ],
+  "accepted_answers": [
+   "兔子"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "elephant": {
+  "meanings": [
+   "大象"
+  ],
+  "accepted_answers": [
+   "大象"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "bear": {
+  "meanings": [
+   "熊"
+  ],
+  "accepted_answers": [
+   "熊"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "head": {
+  "meanings": [
+   "头"
+  ],
+  "accepted_answers": [
+   "头"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "hair": {
+  "meanings": [
+   "头发"
+  ],
+  "accepted_answers": [
+   "头发"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "eye": {
+  "meanings": [
+   "眼睛"
+  ],
+  "accepted_answers": [
+   "眼睛"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "ear": {
+  "meanings": [
+   "耳朵"
+  ],
+  "accepted_answers": [
+   "耳朵"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "nose": {
+  "meanings": [
+   "鼻子"
+  ],
+  "accepted_answers": [
+   "鼻子"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "mouth": {
+  "meanings": [
+   "嘴"
+  ],
+  "accepted_answers": [
+   "嘴"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "face": {
+  "meanings": [
+   "脸"
+  ],
+  "accepted_answers": [
+   "脸"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "hand": {
+  "meanings": [
+   "手"
+  ],
+  "accepted_answers": [
+   "手"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "arm": {
+  "meanings": [
+   "手臂"
+  ],
+  "accepted_answers": [
+   "手臂"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "leg": {
+  "meanings": [
+   "腿"
+  ],
+  "accepted_answers": [
+   "腿"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "foot": {
+  "meanings": [
+   "脚"
+  ],
+  "accepted_answers": [
+   "脚"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "heart": {
+  "meanings": [
+   "心",
+   "心脏"
+  ],
+  "accepted_answers": [
+   "心",
+   "心脏"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "rice": {
+  "meanings": [
+   "米饭",
+   "大米"
+  ],
+  "accepted_answers": [
+   "米饭",
+   "大米"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "bread": {
+  "meanings": [
+   "面包"
+  ],
+  "accepted_answers": [
+   "面包"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "egg": {
+  "meanings": [
+   "鸡蛋"
+  ],
+  "accepted_answers": [
+   "鸡蛋"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "milk": {
+  "meanings": [
+   "牛奶"
+  ],
+  "accepted_answers": [
+   "牛奶"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "water": {
+  "meanings": [
+   "水"
+  ],
+  "accepted_answers": [
+   "水"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "juice": {
+  "meanings": [
+   "果汁"
+  ],
+  "accepted_answers": [
+   "果汁"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "apple": {
+  "meanings": [
+   "苹果"
+  ],
+  "accepted_answers": [
+   "苹果"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "banana": {
+  "meanings": [
+   "香蕉"
+  ],
+  "accepted_answers": [
+   "香蕉"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "cake": {
+  "meanings": [
+   "蛋糕"
+  ],
+  "accepted_answers": [
+   "蛋糕"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "meat": {
+  "meanings": [
+   "肉"
+  ],
+  "accepted_answers": [
+   "肉"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "tea": {
+  "meanings": [
+   "茶"
+  ],
+  "accepted_answers": [
+   "茶"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "fruit": {
+  "meanings": [
+   "水果"
+  ],
+  "accepted_answers": [
+   "水果"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "school": {
+  "meanings": [
+   "学校"
+  ],
+  "accepted_answers": [
+   "学校"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "class": {
+  "meanings": [
+   "班级",
+   "课"
+  ],
+  "accepted_answers": [
+   "班级",
+   "课"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "classroom": {
+  "meanings": [
+   "教室"
+  ],
+  "accepted_answers": [
+   "教室"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "book": {
+  "meanings": [
+   "书"
+  ],
+  "accepted_answers": [
+   "书"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "pen": {
+  "meanings": [
+   "钢笔",
+   "笔"
+  ],
+  "accepted_answers": [
+   "钢笔",
+   "笔"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "pencil": {
+  "meanings": [
+   "铅笔"
+  ],
+  "accepted_answers": [
+   "铅笔"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "bag": {
+  "meanings": [
+   "包",
+   "书包"
+  ],
+  "accepted_answers": [
+   "包",
+   "书包"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "desk": {
+  "meanings": [
+   "书桌",
+   "课桌"
+  ],
+  "accepted_answers": [
+   "书桌",
+   "课桌"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "chair": {
+  "meanings": [
+   "椅子"
+  ],
+  "accepted_answers": [
+   "椅子"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "paper": {
+  "meanings": [
+   "纸"
+  ],
+  "accepted_answers": [
+   "纸"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "homework": {
+  "meanings": [
+   "家庭作业"
+  ],
+  "accepted_answers": [
+   "家庭作业"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "lesson": {
+  "meanings": [
+   "课",
+   "一节课"
+  ],
+  "accepted_answers": [
+   "课",
+   "一节课"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "english": {
+  "meanings": [
+   "英语",
+   "英国的"
+  ],
+  "accepted_answers": [
+   "英语",
+   "英国的"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "chinese": {
+  "meanings": [
+   "语文",
+   "中国的",
+   "中文"
+  ],
+  "accepted_answers": [
+   "语文",
+   "中国的",
+   "中文"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "music": {
+  "meanings": [
+   "音乐"
+  ],
+  "accepted_answers": [
+   "音乐"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "computer": {
+  "meanings": [
+   "电脑",
+   "计算机"
+  ],
+  "accepted_answers": [
+   "电脑",
+   "计算机"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "day": {
+  "meanings": [
+   "天",
+   "白天"
+  ],
+  "accepted_answers": [
+   "天",
+   "白天"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "week": {
+  "meanings": [
+   "星期",
+   "周"
+  ],
+  "accepted_answers": [
+   "星期",
+   "周"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "month": {
+  "meanings": [
+   "月",
+   "月份"
+  ],
+  "accepted_answers": [
+   "月",
+   "月份"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "year": {
+  "meanings": [
+   "年",
+   "岁"
+  ],
+  "accepted_answers": [
+   "年",
+   "岁"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "today": {
+  "meanings": [
+   "今天"
+  ],
+  "accepted_answers": [
+   "今天"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "tomorrow": {
+  "meanings": [
+   "明天"
+  ],
+  "accepted_answers": [
+   "明天"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "yesterday": {
+  "meanings": [
+   "昨天"
+  ],
+  "accepted_answers": [
+   "昨天"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "morning": {
+  "meanings": [
+   "早晨",
+   "上午"
+  ],
+  "accepted_answers": [
+   "早晨",
+   "上午"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "afternoon": {
+  "meanings": [
+   "下午"
+  ],
+  "accepted_answers": [
+   "下午"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "evening": {
+  "meanings": [
+   "傍晚",
+   "晚上"
+  ],
+  "accepted_answers": [
+   "傍晚",
+   "晚上"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "night": {
+  "meanings": [
+   "夜晚"
+  ],
+  "accepted_answers": [
+   "夜晚"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "now": {
+  "meanings": [
+   "现在"
+  ],
+  "accepted_answers": [
+   "现在"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "time": {
+  "meanings": [
+   "时间",
+   "时候"
+  ],
+  "accepted_answers": [
+   "时间",
+   "时候"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "hour": {
+  "meanings": [
+   "小时"
+  ],
+  "accepted_answers": [
+   "小时"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "minute": {
+  "meanings": [
+   "分钟"
+  ],
+  "accepted_answers": [
+   "分钟"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "monday": {
+  "meanings": [
+   "星期一"
+  ],
+  "accepted_answers": [
+   "星期一"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "friday": {
+  "meanings": [
+   "星期五"
+  ],
+  "accepted_answers": [
+   "星期五"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "spring": {
+  "meanings": [
+   "春天"
+  ],
+  "accepted_answers": [
+   "春天"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "summer": {
+  "meanings": [
+   "夏天"
+  ],
+  "accepted_answers": [
+   "夏天"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "autumn": {
+  "meanings": [
+   "秋天"
+  ],
+  "accepted_answers": [
+   "秋天"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "winter": {
+  "meanings": [
+   "冬天"
+  ],
+  "accepted_answers": [
+   "冬天"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "birthday": {
+  "meanings": [
+   "生日"
+  ],
+  "accepted_answers": [
+   "生日"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "sun": {
+  "meanings": [
+   "太阳"
+  ],
+  "accepted_answers": [
+   "太阳"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "moon": {
+  "meanings": [
+   "月亮"
+  ],
+  "accepted_answers": [
+   "月亮"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "star": {
+  "meanings": [
+   "星星"
+  ],
+  "accepted_answers": [
+   "星星"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "sky": {
+  "meanings": [
+   "天空"
+  ],
+  "accepted_answers": [
+   "天空"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "cloud": {
+  "meanings": [
+   "云"
+  ],
+  "accepted_answers": [
+   "云"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "rain": {
+  "meanings": [
+   "雨",
+   "下雨"
+  ],
+  "accepted_answers": [
+   "雨",
+   "下雨"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "wind": {
+  "meanings": [
+   "风"
+  ],
+  "accepted_answers": [
+   "风"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "snow": {
+  "meanings": [
+   "雪",
+   "下雪"
+  ],
+  "accepted_answers": [
+   "雪",
+   "下雪"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "tree": {
+  "meanings": [
+   "树"
+  ],
+  "accepted_answers": [
+   "树"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "flower": {
+  "meanings": [
+   "花"
+  ],
+  "accepted_answers": [
+   "花"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "grass": {
+  "meanings": [
+   "草",
+   "草地"
+  ],
+  "accepted_answers": [
+   "草",
+   "草地"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "mountain": {
+  "meanings": [
+   "山"
+  ],
+  "accepted_answers": [
+   "山"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "river": {
+  "meanings": [
+   "河",
+   "河流"
+  ],
+  "accepted_answers": [
+   "河",
+   "河流"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "sea": {
+  "meanings": [
+   "海",
+   "大海"
+  ],
+  "accepted_answers": [
+   "海",
+   "大海"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "garden": {
+  "meanings": [
+   "花园"
+  ],
+  "accepted_answers": [
+   "花园"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "park": {
+  "meanings": [
+   "公园"
+  ],
+  "accepted_answers": [
+   "公园"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "home": {
+  "meanings": [
+   "家"
+  ],
+  "accepted_answers": [
+   "家"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "house": {
+  "meanings": [
+   "房子"
+  ],
+  "accepted_answers": [
+   "房子"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "room": {
+  "meanings": [
+   "房间"
+  ],
+  "accepted_answers": [
+   "房间"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "door": {
+  "meanings": [
+   "门"
+  ],
+  "accepted_answers": [
+   "门"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "window": {
+  "meanings": [
+   "窗户"
+  ],
+  "accepted_answers": [
+   "窗户"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "street": {
+  "meanings": [
+   "街道"
+  ],
+  "accepted_answers": [
+   "街道"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "city": {
+  "meanings": [
+   "城市"
+  ],
+  "accepted_answers": [
+   "城市"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "zoo": {
+  "meanings": [
+   "动物园"
+  ],
+  "accepted_answers": [
+   "动物园"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "peach": {
+  "meanings": [
+   "桃子",
+   "桃树"
+  ],
+  "accepted_answers": [
+   "桃子",
+   "桃树"
+  ],
+  "part_of_speech": "noun",
+  "source": "seed_review",
+  "verified": true
+ },
+ "go": {
+  "meanings": [
+   "去",
+   "走"
+  ],
+  "accepted_answers": [
+   "去",
+   "走"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "come": {
+  "meanings": [
+   "来"
+  ],
+  "accepted_answers": [
+   "来"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "run": {
+  "meanings": [
+   "跑"
+  ],
+  "accepted_answers": [
+   "跑"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "jump": {
+  "meanings": [
+   "跳"
+  ],
+  "accepted_answers": [
+   "跳"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "walk": {
+  "meanings": [
+   "走",
+   "散步"
+  ],
+  "accepted_answers": [
+   "走",
+   "散步"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "swim": {
+  "meanings": [
+   "游泳"
+  ],
+  "accepted_answers": [
+   "游泳"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "sing": {
+  "meanings": [
+   "唱歌"
+  ],
+  "accepted_answers": [
+   "唱歌"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "dance": {
+  "meanings": [
+   "跳舞"
+  ],
+  "accepted_answers": [
+   "跳舞"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "read": {
+  "meanings": [
+   "读",
+   "阅读"
+  ],
+  "accepted_answers": [
+   "读",
+   "阅读"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "write": {
+  "meanings": [
+   "写"
+  ],
+  "accepted_answers": [
+   "写"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "draw": {
+  "meanings": [
+   "画"
+  ],
+  "accepted_answers": [
+   "画"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "play": {
+  "meanings": [
+   "玩",
+   "打（球）",
+   "演奏"
+  ],
+  "accepted_answers": [
+   "玩",
+   "打（球）",
+   "打",
+   "演奏"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "eat": {
+  "meanings": [
+   "吃"
+  ],
+  "accepted_answers": [
+   "吃"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "drink": {
+  "meanings": [
+   "喝",
+   "饮料"
+  ],
+  "accepted_answers": [
+   "喝",
+   "饮料"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "sleep": {
+  "meanings": [
+   "睡觉"
+  ],
+  "accepted_answers": [
+   "睡觉"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "get": {
+  "meanings": [
+   "得到",
+   "到达",
+   "变得"
+  ],
+  "accepted_answers": [
+   "得到",
+   "到达",
+   "变得"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "sit": {
+  "meanings": [
+   "坐"
+  ],
+  "accepted_answers": [
+   "坐"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "stand": {
+  "meanings": [
+   "站",
+   "站立"
+  ],
+  "accepted_answers": [
+   "站",
+   "站立"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "look": {
+  "meanings": [
+   "看",
+   "看起来"
+  ],
+  "accepted_answers": [
+   "看",
+   "看起来"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "see": {
+  "meanings": [
+   "看见"
+  ],
+  "accepted_answers": [
+   "看见"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "watch": {
+  "meanings": [
+   "观看",
+   "手表"
+  ],
+  "accepted_answers": [
+   "观看",
+   "手表"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "listen": {
+  "meanings": [
+   "听"
+  ],
+  "accepted_answers": [
+   "听"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "hear": {
+  "meanings": [
+   "听见"
+  ],
+  "accepted_answers": [
+   "听见"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "speak": {
+  "meanings": [
+   "说",
+   "讲"
+  ],
+  "accepted_answers": [
+   "说",
+   "讲"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "talk": {
+  "meanings": [
+   "交谈",
+   "说话"
+  ],
+  "accepted_answers": [
+   "交谈",
+   "说话"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "say": {
+  "meanings": [
+   "说"
+  ],
+  "accepted_answers": [
+   "说"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "tell": {
+  "meanings": [
+   "告诉",
+   "讲述"
+  ],
+  "accepted_answers": [
+   "告诉",
+   "讲述"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "ask": {
+  "meanings": [
+   "问",
+   "要求"
+  ],
+  "accepted_answers": [
+   "问",
+   "要求"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "answer": {
+  "meanings": [
+   "回答",
+   "答案"
+  ],
+  "accepted_answers": [
+   "回答",
+   "答案"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "give": {
+  "meanings": [
+   "给"
+  ],
+  "accepted_answers": [
+   "给"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "take": {
+  "meanings": [
+   "拿",
+   "带走",
+   "花费"
+  ],
+  "accepted_answers": [
+   "拿",
+   "带走",
+   "花费"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "make": {
+  "meanings": [
+   "做",
+   "制作"
+  ],
+  "accepted_answers": [
+   "做",
+   "制作"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "help": {
+  "meanings": [
+   "帮助"
+  ],
+  "accepted_answers": [
+   "帮助"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "love": {
+  "meanings": [
+   "爱",
+   "喜爱"
+  ],
+  "accepted_answers": [
+   "爱",
+   "喜爱"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "like": {
+  "meanings": [
+   "喜欢",
+   "像"
+  ],
+  "accepted_answers": [
+   "喜欢",
+   "像"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "want": {
+  "meanings": [
+   "想要"
+  ],
+  "accepted_answers": [
+   "想要"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "need": {
+  "meanings": [
+   "需要"
+  ],
+  "accepted_answers": [
+   "需要"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "know": {
+  "meanings": [
+   "知道",
+   "认识"
+  ],
+  "accepted_answers": [
+   "知道",
+   "认识"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "think": {
+  "meanings": [
+   "想",
+   "认为"
+  ],
+  "accepted_answers": [
+   "想",
+   "认为"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "feel": {
+  "meanings": [
+   "感觉",
+   "觉得"
+  ],
+  "accepted_answers": [
+   "感觉",
+   "觉得"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "work": {
+  "meanings": [
+   "工作",
+   "起作用"
+  ],
+  "accepted_answers": [
+   "工作",
+   "起作用"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "study": {
+  "meanings": [
+   "学习",
+   "研究"
+  ],
+  "accepted_answers": [
+   "学习",
+   "研究"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "learn": {
+  "meanings": [
+   "学习",
+   "学会"
+  ],
+  "accepted_answers": [
+   "学习",
+   "学会"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "teach": {
+  "meanings": [
+   "教"
+  ],
+  "accepted_answers": [
+   "教"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "live": {
+  "meanings": [
+   "居住",
+   "生活"
+  ],
+  "accepted_answers": [
+   "居住",
+   "生活"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "open": {
+  "meanings": [
+   "打开"
+  ],
+  "accepted_answers": [
+   "打开"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "close": {
+  "meanings": [
+   "关上",
+   "关闭"
+  ],
+  "accepted_answers": [
+   "关上",
+   "关闭"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "put": {
+  "meanings": [
+   "放"
+  ],
+  "accepted_answers": [
+   "放"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "find": {
+  "meanings": [
+   "找到",
+   "发现"
+  ],
+  "accepted_answers": [
+   "找到",
+   "发现"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "ride": {
+  "meanings": [
+   "骑",
+   "乘坐"
+  ],
+  "accepted_answers": [
+   "骑",
+   "乘坐"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "fly": {
+  "meanings": [
+   "飞",
+   "放飞"
+  ],
+  "accepted_answers": [
+   "飞",
+   "放飞"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "fight": {
+  "meanings": [
+   "打架",
+   "战斗"
+  ],
+  "accepted_answers": [
+   "打架",
+   "战斗"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "meet": {
+  "meanings": [
+   "遇见",
+   "见面"
+  ],
+  "accepted_answers": [
+   "遇见",
+   "见面"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "wait": {
+  "meanings": [
+   "等待"
+  ],
+  "accepted_answers": [
+   "等待"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "laugh": {
+  "meanings": [
+   "笑"
+  ],
+  "accepted_answers": [
+   "笑"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "cry": {
+  "meanings": [
+   "哭",
+   "叫喊"
+  ],
+  "accepted_answers": [
+   "哭",
+   "叫喊"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "smile": {
+  "meanings": [
+   "微笑"
+  ],
+  "accepted_answers": [
+   "微笑"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "hold": {
+  "meanings": [
+   "握住",
+   "拿着"
+  ],
+  "accepted_answers": [
+   "握住",
+   "拿着"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "bring": {
+  "meanings": [
+   "带来"
+  ],
+  "accepted_answers": [
+   "带来"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "win": {
+  "meanings": [
+   "赢",
+   "获胜"
+  ],
+  "accepted_answers": [
+   "赢",
+   "获胜"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "begin": {
+  "meanings": [
+   "开始"
+  ],
+  "accepted_answers": [
+   "开始"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "become": {
+  "meanings": [
+   "变成",
+   "成为"
+  ],
+  "accepted_answers": [
+   "变成",
+   "成为"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "buy": {
+  "meanings": [
+   "买"
+  ],
+  "accepted_answers": [
+   "买"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "cook": {
+  "meanings": [
+   "做饭",
+   "烹饪"
+  ],
+  "accepted_answers": [
+   "做饭",
+   "烹饪"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "clean": {
+  "meanings": [
+   "打扫",
+   "干净的"
+  ],
+  "accepted_answers": [
+   "打扫",
+   "干净的"
+  ],
+  "part_of_speech": "verb",
+  "source": "seed_review",
+  "verified": true
+ },
+ "big": {
+  "meanings": [
+   "大的"
+  ],
+  "accepted_answers": [
+   "大的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "small": {
+  "meanings": [
+   "小的"
+  ],
+  "accepted_answers": [
+   "小的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "long": {
+  "meanings": [
+   "长的"
+  ],
+  "accepted_answers": [
+   "长的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "short": {
+  "meanings": [
+   "短的",
+   "矮的"
+  ],
+  "accepted_answers": [
+   "短的",
+   "矮的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "tall": {
+  "meanings": [
+   "高的"
+  ],
+  "accepted_answers": [
+   "高的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "old": {
+  "meanings": [
+   "老的",
+   "旧的"
+  ],
+  "accepted_answers": [
+   "老的",
+   "旧的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "new": {
+  "meanings": [
+   "新的"
+  ],
+  "accepted_answers": [
+   "新的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "young": {
+  "meanings": [
+   "年轻的"
+  ],
+  "accepted_answers": [
+   "年轻的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "good": {
+  "meanings": [
+   "好的"
+  ],
+  "accepted_answers": [
+   "好的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "bad": {
+  "meanings": [
+   "坏的",
+   "差的"
+  ],
+  "accepted_answers": [
+   "坏的",
+   "差的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "happy": {
+  "meanings": [
+   "快乐的",
+   "高兴的"
+  ],
+  "accepted_answers": [
+   "快乐的",
+   "高兴的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "sad": {
+  "meanings": [
+   "悲伤的",
+   "难过的"
+  ],
+  "accepted_answers": [
+   "悲伤的",
+   "难过的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "hot": {
+  "meanings": [
+   "热的"
+  ],
+  "accepted_answers": [
+   "热的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "cold": {
+  "meanings": [
+   "冷的"
+  ],
+  "accepted_answers": [
+   "冷的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "warm": {
+  "meanings": [
+   "温暖的"
+  ],
+  "accepted_answers": [
+   "温暖的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "cool": {
+  "meanings": [
+   "凉爽的",
+   "酷的"
+  ],
+  "accepted_answers": [
+   "凉爽的",
+   "酷的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "fast": {
+  "meanings": [
+   "快的"
+  ],
+  "accepted_answers": [
+   "快的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "strong": {
+  "meanings": [
+   "强壮的"
+  ],
+  "accepted_answers": [
+   "强壮的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "kind": {
+  "meanings": [
+   "善良的",
+   "种类"
+  ],
+  "accepted_answers": [
+   "善良的",
+   "种类"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "brave": {
+  "meanings": [
+   "勇敢的"
+  ],
+  "accepted_answers": [
+   "勇敢的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "hungry": {
+  "meanings": [
+   "饥饿的"
+  ],
+  "accepted_answers": [
+   "饥饿的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "tired": {
+  "meanings": [
+   "疲倦的"
+  ],
+  "accepted_answers": [
+   "疲倦的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "easy": {
+  "meanings": [
+   "容易的"
+  ],
+  "accepted_answers": [
+   "容易的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "nice": {
+  "meanings": [
+   "好的",
+   "友好的"
+  ],
+  "accepted_answers": [
+   "好的",
+   "友好的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "fine": {
+  "meanings": [
+   "好的",
+   "晴朗的"
+  ],
+  "accepted_answers": [
+   "好的",
+   "晴朗的"
+  ],
+  "part_of_speech": "adjective",
+  "source": "seed_review",
+  "verified": true
+ },
+ "in": {
+  "meanings": [
+   "在……里面"
+  ],
+  "accepted_answers": [
+   "在……里面"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "on": {
+  "meanings": [
+   "在……上面"
+  ],
+  "accepted_answers": [
+   "在……上面"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "under": {
+  "meanings": [
+   "在……下面"
+  ],
+  "accepted_answers": [
+   "在……下面"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "near": {
+  "meanings": [
+   "在……附近"
+  ],
+  "accepted_answers": [
+   "在……附近"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "at": {
+  "meanings": [
+   "在（某处/某时）"
+  ],
+  "accepted_answers": [
+   "在（某处/某时）",
+   "在"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "with": {
+  "meanings": [
+   "和……一起",
+   "用"
+  ],
+  "accepted_answers": [
+   "和……一起",
+   "用"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "to": {
+  "meanings": [
+   "到",
+   "向",
+   "去"
+  ],
+  "accepted_answers": [
+   "到",
+   "向",
+   "去"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "from": {
+  "meanings": [
+   "从",
+   "来自"
+  ],
+  "accepted_answers": [
+   "从",
+   "来自"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "for": {
+  "meanings": [
+   "为了",
+   "给"
+  ],
+  "accepted_answers": [
+   "为了",
+   "给"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "of": {
+  "meanings": [
+   "……的"
+  ],
+  "accepted_answers": [
+   "……的"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "by": {
+  "meanings": [
+   "乘",
+   "在……旁边"
+  ],
+  "accepted_answers": [
+   "乘",
+   "在……旁边"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "and": {
+  "meanings": [
+   "和",
+   "并且"
+  ],
+  "accepted_answers": [
+   "和",
+   "并且"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "but": {
+  "meanings": [
+   "但是"
+  ],
+  "accepted_answers": [
+   "但是"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "very": {
+  "meanings": [
+   "非常"
+  ],
+  "accepted_answers": [
+   "非常"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "here": {
+  "meanings": [
+   "这里"
+  ],
+  "accepted_answers": [
+   "这里"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "there": {
+  "meanings": [
+   "那里",
+   "有"
+  ],
+  "accepted_answers": [
+   "那里",
+   "有"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ },
+ "thank": {
+  "meanings": [
+   "感谢"
+  ],
+  "accepted_answers": [
+   "感谢"
+  ],
+  "part_of_speech": "function",
+  "source": "seed_review",
+  "verified": true
+ }
+}

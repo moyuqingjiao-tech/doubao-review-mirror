@@ -47,3 +47,67 @@ python demo.py
 - 自然语言只识别 15 项已定义语法的别名；提到“一般过去时”等未定义项会被忽略（不报错），后续需要扩展语法清单。
 - 短文目前是模板拼句，不是大模型生成；第二步接入 LLM 后，本检查器就是发布前的闸门。
 - 还没有前端界面，全部通过 Python 函数 / 命令行演示。
+
+---
+
+# 第二步 · 阶段1：单词训练模块
+
+在第一步冻结的知识底座（KB）之上做单词训练；**不修改 KB**，训练进度独立落盘。
+设计基线：GPT 冻结方案；12 项黑盒验收 = GPT 6 项 + Gemini 6 项。
+
+## 新增文件
+
+| 文件 | 作用 |
+|---|---|
+| `training.py` | 核心：题库取词、四题型生成、确定性判分、间隔复习、幂等作答、原子写 |
+| `training_config.json` | 实际配置：每日 5 新词、间隔 `[1,3,7,14]` 天、时区 `Asia/Shanghai`、四题型 |
+| `training_meanings.json` | 独立补充释义（304 词，`verified: true`），只读加载；**不改 KB 状态** |
+| `meanings.py` | 上面 JSON 的源数据（中文释义表） |
+| `demo_step2_phase1.py` | 端到端演示，输出真实样例到 `samples_step2/` |
+| `acceptance_step2_phase1.py` | 12 项黑盒验收脚本 |
+| `samples_step2/` | 真实运行样例：`progress.json`、`practice_log.jsonl`、`training_config.json`、`session_preview.json` |
+
+## 数据模型（progress.json）
+
+```
+{
+  "schema_version": 1,
+  "children": {
+    "<child_id>": {
+      "words": { "<word_id>": { status, consecutive_correct, interval_level,
+                                review_interval_days, due_date, wrong_count,
+                                last_wrong_at, last_answered_at, needs_redo,
+                                total_attempts, correct_attempts } },
+      "daily": { "YYYY-MM-DD": { new_words, review_words, redo_words, attempts, correct } },
+      "attempts": { "<attempt_id>": { ...完整答题快照... } },
+      "sessions": { "<session_id>": { date, new_assigned, review_words, redo_words, ... } }
+    }
+  }
+}
+```
+
+- `practice_log.jsonl`：只追加，每行一条答题记录（含题目快照、用户答案、判分、前后间隔与到期日）。
+- 题库条件：`KB confirmed` **且** `training_meanings.json 中 verified=true 且 meanings 非空`。
+- 状态机：`new → learning/review → mastered`（连续答对 4 次、到达 14 天间隔记为 mastered，仍需复习）。
+- 间隔：新词首次答对 1 天 → 3 → 7 → 14（封顶保持）；正常复习答错重置为 1 天并进入当日错题重练队列
+  （会话最前）；**当天重练答对不升级间隔**，`wrong_count` 保留。
+- 判分：1.0/0.0，确定性；英译中按已确认中文释义白名单（忽略外围标点），中译英/填空严格拼写（大小写、首尾空格不敏感；appel / apples 都判错）；听音选词按选项 ID。
+- 幂等：同一 `attempt_id` 重复提交不重复计分、不推进间隔。
+- 时区：优先 `zoneinfo`；本机缺 `tzdata` 时 `Asia/Shanghai` 用固定 UTC+8 兜底（中国无夏令时），可按配置更换。
+- 写入：同目录临时文件 + `os.replace` 原子替换；失败保留原进度、不留临时文件；损坏 JSON 拒载不覆盖。
+
+## 运行
+
+```powershell
+cd D:\豆包协作\仓库\doubao-team-hub\lab\english_kb
+python demo_step2_phase1.py
+python acceptance_step2_phase1.py   # 12/12 通过
+python acceptance_step1.py          # 回归 12/12
+python test_kb.py                   # 回归 30 项
+```
+
+## 已知边界
+
+- 句子填空只对用法确定/可模板化的词出题（其余词跳过填空，不硬造病句）；五种题型按会话尽量覆盖四类。
+- 还没有前端界面和真实浏览器 TTS：听音选词题提供 `audio_text` 与 4 个选项，前端接入 `speechSynthesis` 即可。
+- 判分不做拼写容错、不做 LLM 判分（按 GPT 基线冻结）。
