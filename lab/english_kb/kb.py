@@ -301,7 +301,20 @@ class KnowledgeBase:
             norm = (line.replace("\u3000", " ").replace("\uff0c", ",").replace("\uff1b", ";")
                     .replace("\uff1a", ":").replace("\uff08", "(").replace("\uff09", ")").strip())
             if norm.count(",") + norm.count(";") >= 2:
-                raw_lines.extend(p.strip() for p in re.split(r"[,;]", norm) if p.strip())
+                if ";" in norm:
+                    # 分号分隔多组“单词, 释义”：apple, 苹果; banana, 香蕉
+                    parts = [p.strip() for p in norm.split(";") if p.strip()]
+                else:
+                    chunks = [p.strip() for p in norm.split(",") if p.strip()]
+                    # 逗号分隔的纯中文释义不能当单词；若呈现“英文词, 中文义, 英文词, 中文义”的
+                    # 交替结构，则两两配对；否则按单条（如混合噪点清单）逐个处理。
+                    if len(chunks) % 2 == 0 and all(
+                        re.fullmatch(r"[\u4e00-\u9fff（）()]+", chunks[i]) for i in range(1, len(chunks), 2)
+                    ):
+                        parts = [f"{chunks[i]}, {chunks[i + 1]}" for i in range(0, len(chunks), 2)]
+                    else:
+                        parts = chunks
+                raw_lines.extend(parts)
             else:
                 raw_lines.append(norm)
         for line in raw_lines:

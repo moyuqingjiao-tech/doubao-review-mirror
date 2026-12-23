@@ -184,6 +184,22 @@ class TestImportAndReview(unittest.TestCase):
         self.assertEqual(kb.vocab["dragon"]["status"], "pending")
         self.assertFalse(kb.check_text("The dragon is here.")["ok"])
 
+    def test_import_multi_pairs_text(self):
+        kb = KnowledgeBase()
+        res = kb.import_word_text("apple, 苹果; banana, 香蕉\nbook, 书; orange, 橙子")
+        self.assertEqual(res["added"], ["apple", "banana", "book", "orange"])
+        self.assertEqual(kb.vocab["apple"]["meaning"], "苹果")
+        self.assertEqual(kb.vocab["banana"]["meaning"], "香蕉")
+        self.assertEqual(kb.vocab["book"]["meaning"], "书")
+        self.assertEqual(kb.vocab["orange"]["meaning"], "橙子")
+        self.assertTrue(all(kb.vocab[w]["status"] == "pending" for w in res["added"]))
+        self.assertEqual(res["needs_review"], [])
+        # 逗号交错的多组也能两两配对
+        kb2 = KnowledgeBase()
+        res2 = kb2.import_word_text("apple, 苹果, banana, 香蕉")
+        self.assertEqual(res2["added"], ["apple", "banana"])
+        self.assertEqual(kb2.vocab["banana"]["meaning"], "香蕉")
+
     def test_already_existing_word_is_skipped(self):
         kb = KnowledgeBase.from_seed()
         res = kb.add_words(["peach", "dragon"])
