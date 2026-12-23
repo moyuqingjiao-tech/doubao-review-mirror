@@ -133,6 +133,13 @@ class TestBoundaryCheck(unittest.TestCase):
         feats = [f["feature"] for f in rep["grammar_flags"]]
         self.assertEqual(feats, ["past_simple"])
 
+    def test_regular_past_stem_variants(self):
+        kb = KnowledgeBase.from_seed()
+        for word in ("liked", "danced", "studied"):
+            rep = kb.check_text(f"She {word} it.")
+            feats = [f["feature"] for f in rep["grammar_flags"]]
+            self.assertEqual(feats, ["past_simple"], word)
+
 
 class TestImportAndReview(unittest.TestCase):
     def test_words_pending_then_confirmed(self):
@@ -164,7 +171,17 @@ class TestImportAndReview(unittest.TestCase):
         kb = KnowledgeBase.from_seed()
         res = kb.add_words(["peach", "dragon"])
         self.assertEqual(res["added"], ["dragon"])
-        self.assertEqual(res["skipped"][0]["reason"], "already_exists")
+        self.assertEqual(res["skipped"][0]["reason"], "already_confirmed")
+
+    def test_pending_reimport_updates_meaning_and_pos(self):
+        kb = KnowledgeBase.from_seed()
+        kb.add_words([{"word": "plant", "meaning": "植物"}])
+        res = kb.add_words([{"word": "plant", "meaning": "种植", "pos": "verb"}])
+        self.assertEqual(res["updated"], ["plant"])
+        self.assertEqual(kb.vocab["plant"]["meaning"], "种植")
+        self.assertEqual(kb.vocab["plant"]["pos"], "verb")
+        again = kb.add_words([{"word": "plant"}])
+        self.assertEqual(again["skipped"][0]["reason"], "already_pending")
 
     def test_grammar_note_parse(self):
         kb = KnowledgeBase()
@@ -204,6 +221,12 @@ class TestImportAndReview(unittest.TestCase):
         self.assertTrue(out["check"]["ok"])
         # 必需的语法缺失时直接报错
         kb.grammar["present_simple"]["status"] = "pending"
+        with self.assertRaises(GenerationError):
+            generate_scene(kb, "taoyuan")
+
+    def test_required_story_line_missing_raises(self):
+        kb = KnowledgeBase.from_seed()
+        kb.grammar["conjunctions_basic"]["status"] = "pending"
         with self.assertRaises(GenerationError):
             generate_scene(kb, "taoyuan")
 

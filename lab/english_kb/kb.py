@@ -201,11 +201,20 @@ class KnowledgeBase:
             seen.add(w)
             existing = self.vocab.get(w)
             if existing:
-                if existing["status"] == "pending" and meaning:
-                    existing["meaning"] = meaning
-                    updated.append(w)
+                if existing["status"] == "pending":
+                    changed = False
+                    if meaning and existing.get("meaning", "") != meaning:
+                        existing["meaning"] = meaning
+                        changed = True
+                    if pos and existing.get("pos", "") != pos:
+                        existing["pos"] = pos
+                        changed = True
+                    if changed:
+                        updated.append(w)
+                    else:
+                        skipped.append({"word": w, "reason": "already_pending"})
                 else:
-                    skipped.append({"word": w, "reason": "already_exists"})
+                    skipped.append({"word": w, "reason": "already_confirmed"})
                 continue
             self.vocab[w] = {"meaning": meaning, "pos": pos, "status": status, "source": source}
             added.append(w)
@@ -384,12 +393,14 @@ class KnowledgeBase:
         allowed = self.allowed_grammar()
 
         def regular_past_stem(w: str) -> str | None:
+            # w[:-1] 对应 like→liked、dance→danced 这类去 e 加 d 的规则动词；
+            # 双写辅音只在长度 >= 5 且最后两个字母是同一辅音时才回退（stop→stopped）。
             if not w.endswith("ed"):
                 return None
             cands = [w[:-2], w[:-1]]
             if w.endswith("ied"):
                 cands.append(w[:-3] + "y")
-            if len(w) > 3 and w[-3] == w[-4]:
+            if len(w) >= 5 and w[-3] == w[-4] and w[-3] not in VOWELS:
                 cands.append(w[-5:-2])
             for c in cands:
                 if c in verbs:

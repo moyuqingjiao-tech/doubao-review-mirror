@@ -21,9 +21,10 @@ SCENES = {
     "taoyuan": {
         "title": "Taoyuan: Three Friends",
         "required_grammar": {"present_simple", "be_verb", "articles"},
+        "min_lines": 10,
         "lines": [
-            {"text": "Today is a fine day.", "needs": ["present_simple", "be_verb", "articles"]},
-            {"text": "Liu Bei, Guan Yu and Zhang Fei are in Taoyuan.", "needs": ["be_verb", "conjunctions_basic"]},
+            {"text": "Today is a fine day.", "needs": ["present_simple", "be_verb", "articles"], "required": True},
+            {"text": "Liu Bei, Guan Yu and Zhang Fei are in Taoyuan.", "needs": ["be_verb", "conjunctions_basic"], "required": True},
             {"text": "Taoyuan is a big garden.", "needs": ["present_simple", "be_verb", "articles"]},
             {"text": "There are many peach trees and red flowers here.", "needs": ["there_be", "conjunctions_basic"]},
             {"text": "The three men are standing under an old tree.", "needs": ["present_continuous", "articles"]},
@@ -36,7 +37,7 @@ SCENES = {
             {"text": "They are not tired.", "needs": ["be_verb", "negation"]},
             {"text": "They are happy.", "needs": ["be_verb"]},
             {"text": "They want to help their people.", "needs": ["present_simple", "personal_pronouns"]},
-            {"text": "A new story begins here.", "needs": ["present_simple", "articles"]},
+            {"text": "A new story begins here.", "needs": ["present_simple", "articles"], "required": True},
         ],
     }
 }
@@ -57,7 +58,16 @@ def generate_scene(kb: KnowledgeBase, scene: str = "taoyuan") -> dict:
         raise GenerationError(f"场景 {scene} 需要语法 {sorted(missing_required)}，但尚未确认")
 
     new_words = TAOYUAN_NEW_WORDS if scene == "taoyuan" else {}
-    lines = [ln["text"] for ln in cfg["lines"] if set(ln["needs"]) <= allowed]
+    lines = []
+    for ln in cfg["lines"]:
+        if set(ln["needs"]) <= allowed:
+            lines.append(ln["text"])
+        elif ln.get("required"):
+            raise GenerationError(
+                f"场景 {scene} 的核心句缺失（需要语法 {sorted(set(ln['needs']) - allowed)}）：{ln['text']}"
+            )
+    if len(lines) < cfg.get("min_lines", 6):
+        raise GenerationError(f"场景 {scene} 可用句只有 {len(lines)} 句，少于下限 {cfg.get('min_lines', 6)}，疑似断章")
     text = " ".join(lines)
     report = kb.check_text(text, new_words=new_words)
     if not report["ok"]:
