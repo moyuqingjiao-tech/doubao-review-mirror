@@ -99,7 +99,7 @@ GRAMMAR_POINTS = [
     {"id": "prepositions_basic", "name": "常用介词 in/on/under/near 等",
      "aliases": ["介词", "prepositions_basic", "prepositions"]},
     {"id": "there_be", "name": "There be 句型",
-     "aliases": ["there be", "there_be", "there be句型"]},
+     "aliases": ["there be", "there_be", "there be句型", "there is", "there are"]},
     {"id": "can_modal", "name": "情态动词 can",
      "aliases": ["情态动词can", "情态动词 can", "can的用法", "can_modal", "can"]},
     {"id": "yes_no_questions", "name": "一般疑问句",
@@ -112,4 +112,21 @@ GRAMMAR_POINTS = [
      "aliases": ["祈使句", "imperative"]},
     {"id": "conjunctions_basic", "name": "简单连词 and/but/or",
      "aliases": ["连词", "conjunctions_basic", "conjunctions"]},
+]
+
+# 扩展语法点：不在种子已确认档案里，但家长口述时可被识别并走审核；
+# 每个 id 与 kb.py 的 _detect_grammar 探测特征同名，确认后对应超纲标记自动消失。
+EXTENDED_GRAMMAR = [
+    {"id": "past_simple", "name": "一般过去时",
+     "aliases": ["一般过去时", "一般过去式", "过去式", "过去时", "past_simple", "past tense", "simple past"]},
+    {"id": "perfect_tense", "name": "现在完成时",
+     "aliases": ["现在完成时", "完成时", "present perfect", "present_perfect", "perfect tense"]},
+    {"id": "future", "name": "一般将来时",
+     "aliases": ["一般将来时", "将来时", "一般将来", "future tense", "simple future"]},
+    {"id": "passive", "name": "被动语态",
+     "aliases": ["被动语态", "被动", "passive voice"]},
+    {"id": "comparative", "name": "比较级与最高级",
+     "aliases": ["比较级", "最高级", "comparative", "superlative"]},
+    {"id": "extra_modal", "name": "情态动词 must/should/may 等",
+     "aliases": ["must", "should", "may", "might", "情态动词must", "情态动词should", "情态动词may"]},
 ]

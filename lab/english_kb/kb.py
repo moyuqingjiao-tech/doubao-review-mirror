@@ -153,6 +153,35 @@ def _base_forms(word: str) -> set[str]:
     return cands | extra
 
 
+def _pos_set(item: dict) -> set[str]:
+    """一个词条记录的全部词性（主词性 + 一词多义的额外义项）。"""
+    s = {item.get("pos") or ""}
+    for sense in item.get("senses", []) or []:
+        s.add(sense.get("pos") or "")
+    s.discard("")
+    return s
+
+
+NEGATION_MARKERS = (
+    "没学", "还没学", "没学过", "未学", "没有学", "没接触", "不会", "不熟",
+    "not learned", "haven't learned", "hasn't learned", "didn't learn",
+)
+CLAUSE_SPLIT_RE = re.compile(r"[，,。.;；！!？?、\n]+")
+EXAMPLE_RE = re.compile(r"([A-Za-z]+)\s*(?:变成|变|→|->)\s*([A-Za-z]+)")
+
+
+def _all_grammar_points():
+    return list(seed_data.GRAMMAR_POINTS) + list(seed_data.EXTENDED_GRAMMAR)
+
+
+def _clause_negated(note_lower: str, alias: str) -> bool:
+    """别名所在小句出现“还没学/没学过/不会”等否定词时，视为没学过，不登记。"""
+    for clause in CLAUSE_SPLIT_RE.split(note_lower):
+        if alias in clause and any(m in clause for m in NEGATION_MARKERS):
+            return True
+    return False
+
+
 class KnowledgeBase:
     def __init__(self):
         # vocab: word -> {"meaning": str, "pos": str, "status": "confirmed"|"pending", "source": str}
@@ -181,15 +210,15 @@ class KnowledgeBase:
         """
         if isinstance(items, str):
             items = [items]
-        added, updated, skipped = [], [], []
-        seen = set()
+        added, updated, skipped, conflicts = [], [], [], []
+        seen: dict[str, set] = {}
         for item in items:
             if isinstance(item, str):
                 word, meaning, pos = item, "", ""
             elif isinstance(item, dict):
                 word = item.get("word", "")
-                meaning = item.get("meaning", "")
-                pos = item.get("pos", "")
+                meaning = (item.get("meaning") or "").strip()
+                pos = (item.get("pos") or "").strip()
             else:
                 skipped.append({"word": str(item), "reason": "invalid_item"})
                 continue
@@ -198,30 +227,130 @@ class KnowledgeBase:
             if not re.fullmatch(r"[a-z]+", w):
                 skipped.append({"word": raw, "reason": "invalid_word"})
                 continue
-            if w in seen:
+            sig = (meaning, pos)
+            if w in seen and sig in seen[w]:
                 skipped.append({"word": w, "reason": "duplicate_in_batch"})
                 continue
-            seen.add(w)
+            seen.setdefault(w, set()).add(sig)
             existing = self.vocab.get(w)
             if existing:
-                if existing["status"] == "pending":
-                    changed = False
-                    if meaning and existing.get("meaning", "") != meaning:
-                        existing["meaning"] = meaning
-                        changed = True
-                    if pos and existing.get("pos", "") != pos:
-                        existing["pos"] = pos
-                        changed = True
-                    if changed:
-                        updated.append(w)
+                if existing["status"] == "confirmed":
+                    old_pos = _pos_set(existing)
+                    old_meaning = existing.get("meaning", "")
+                    pos_conflict = bool(pos and old_pos and pos not in old_pos)
+                    meaning_conflict = bool(meaning and old_meaning and meaning != old_meaning)
+                    if pos_conflict or meaning_conflict:
+                        conflicts.append({
+                            "word": w, "reason": "conflict_with_confirmed",
+                            "existing": {"meaning": old_meaning, "pos": sorted(old_pos)},
+                            "incoming": {"meaning": meaning, "pos": pos},
+                        })
+                        skipped.append({"word": w, "reason": "conflict_confirmed"})
                     else:
-                        skipped.append({"word": w, "reason": "already_pending"})
+                        skipped.append({"word": w, "reason": "already_confirmed"})
+                    continue
+                # pending：同词不同词性视为一词多义/冲突，追加义项并显式提示，不覆盖原义项
+                old_pos = existing.get("pos", "")
+                old_meaning = existing.get("meaning", "")
+                if pos and old_pos and pos != old_pos:
+                    senses = existing.setdefault("senses", [])
+                    sense = {"meaning": meaning, "pos": pos}
+                    if sense not in senses:
+                        senses.append(sense)
+                    conflicts.append({
+                        "word": w, "reason": "polysemy_or_conflict",
+                        "existing": {"meaning": old_meaning, "pos": old_pos},
+                        "incoming": {"meaning": meaning, "pos": pos},
+                        "action": "kept_both_senses_pending_review",
+                    })
+                    skipped.append({"word": w, "reason": "conflict_recorded_as_sense"})
+                    continue
+                changed = False
+                if meaning and existing.get("meaning", "") != meaning:
+                    existing["meaning"] = meaning
+                    changed = True
+                if pos and existing.get("pos", "") != pos:
+                    existing["pos"] = pos
+                    changed = True
+                if changed:
+                    existing["source"] = source
+                    updated.append(w)
                 else:
-                    skipped.append({"word": w, "reason": "already_confirmed"})
+                    skipped.append({"word": w, "reason": "already_pending"})
                 continue
             self.vocab[w] = {"meaning": meaning, "pos": pos, "status": "pending", "source": source}
             added.append(w)
-        return {"added": added, "updated": updated, "skipped": skipped}
+        return {"added": added, "updated": updated, "skipped": skipped, "conflicts": conflicts}
+
+    def import_word_text(self, text: str, source: str = "text") -> dict:
+        """解析家长复制的纯文本词汇表（每行“单词 释义”或“单词, 释义”）。
+
+        - 页码、标题、整句、无效词进 skipped 并带原因；
+        - 疑似被空格拆开的拼写错误（如 "appl e  苹果"）进 needs_review，不擅自补全；
+        - 其余走 add_words（强制 pending）。
+        """
+        if not isinstance(text, str):
+            raise TypeError("text 必须是字符串")
+        items, needs_review, skipped = [], [], []
+        raw_lines = []
+        for raw_line in text.splitlines():
+            line = raw_line.replace("\u3000", " ").strip()
+            if not line:
+                continue
+            # 一行里塞了多个逗号/分号分隔的条目（如几项混在一行）→ 拆成多个条目
+            norm = (line.replace("\u3000", " ").replace("\uff0c", ",").replace("\uff1b", ";")
+                    .replace("\uff1a", ":").replace("\uff08", "(").replace("\uff09", ")").strip())
+            if norm.count(",") + norm.count(";") >= 2:
+                raw_lines.extend(p.strip() for p in re.split(r"[,;]", norm) if p.strip())
+            else:
+                raw_lines.append(norm)
+        for line in raw_lines:
+            # 去掉 "Unit3:" 这类标题前缀，但保留 "名词, 释义" 里的逗号结构
+            line = re.sub(r"(?i)^[A-Za-z]+\s*\d+\s*[:：]\s*", "", line).strip()
+            if not line:
+                continue
+            # 中文词 + 括号内英文，如 "城堡 (castle)" → 取英文为单词、中文为释义
+            m_par = re.fullmatch(r"([\u4e00-\u9fff][\u4e00-\u9fff\s]*?)\s*[（(]\s*([A-Za-z][A-Za-z'\- ]*?)\s*[)）]", line)
+            if m_par:
+                items.append({"word": m_par.group(2).strip(), "meaning": m_par.group(1).strip()})
+                continue
+            if re.fullmatch(r"\d+", line):
+                skipped.append({"line": line, "reason": "page_number"})
+                continue
+            if re.fullmatch(r"(?i)unit\s*\d+", line):
+                skipped.append({"line": line, "reason": "header"})
+                continue
+            # 整句：多个英文词且没有中文释义（如 "Tom is a boy."）
+            if (not re.search(r"[\u4e00-\u9fff]", line) and " " in line
+                    and len(line.split()) >= 3):
+                skipped.append({"line": line, "reason": "sentence_like"})
+                continue
+            if "," in line:
+                word_part, _, meaning_part = line.partition(",")
+                word_part, meaning_part = word_part.strip(), meaning_part.strip()
+            elif "\t" in line:
+                word_part, _, meaning_part = line.partition("\t")
+                word_part, meaning_part = word_part.strip(), meaning_part.strip()
+            else:
+                m = re.match(r"^([A-Za-z][A-Za-z' \-]*?)\s{2,}(\S.*)$", line)
+                if m:
+                    word_part, meaning_part = m.group(1).strip(), m.group(2).strip()
+                else:
+                    m = re.match(r"^([A-Za-z][A-Za-z'\-]*)\s+([\u4e00-\u9fff].*)$", line)
+                    if m:
+                        word_part, meaning_part = m.group(1), m.group(2)
+                    else:
+                        word_part, meaning_part = line, ""
+            # 词的部分含空格：疑似 OCR 把单词拆开了，交家长确认，不擅自还原
+            if re.search(r"[A-Za-z]\s+[A-Za-z]", word_part):
+                needs_review.append({"line": line, "reason": "suspected_split_word",
+                                     "word_part": word_part})
+                continue
+            items.append({"word": word_part, "meaning": meaning_part})
+        result = self.add_words(items, source=source)
+        result["skipped"] = skipped + result["skipped"]
+        result["needs_review"] = needs_review
+        return result
 
     def confirm_words(self, words) -> dict:
         if isinstance(words, str):
@@ -264,37 +393,80 @@ class KnowledgeBase:
         return a in note
 
     def add_grammar_note(self, note: str, source: str = "parent_note") -> dict:
-        """把家长的一句自然语言（如“学过一般现在时、现在进行时”）解析成语法点，进待审核。"""
+        """把家长的自然语言（如“学过一般现在时、现在进行时，like 变 liked”）解析成语法点，进待审核。
+
+        - 支持基础 15 项 + 扩展语法（一般过去时/完成时/将来时/被动/比较级/额外情态动词）；
+        - 同一语法的不同叫法（如“一般过去时”“过去式”）归并到同一个 id；
+        - 同一小句含“还没学/没学过/不会”等否定词的不登记；
+        - “like 变 liked / study 变 studied”这类例子挂到所在小句命中的语法点下，并去重。
+        """
         if not isinstance(note, str) or not note.strip():
             raise ValueError("语法描述为空")
         text = note.lower()
+        points = _all_grammar_points()
+        name_of = {g["id"]: g["name"] for g in points}
         # 长别名优先，避免“一般现在”抢在“一般现在时”前面。
         pairs = []
-        for g in seed_data.GRAMMAR_POINTS:
+        for g in points:
             for alias in [g["id"], g["name"], *g["aliases"]]:
                 pairs.append((alias.lower(), g["id"]))
         pairs.sort(key=lambda p: len(p[0]), reverse=True)
 
         matched_ids: list[str] = []
+        skipped_negated: list[dict] = []
+        negated_ids: set[str] = set()
         for alias, gid in pairs:
-            if gid in matched_ids:
+            if gid in matched_ids or gid in negated_ids:
                 continue
-            if self._alias_in(text, alias):
-                matched_ids.append(gid)
+            if not self._alias_in(text, alias):
+                continue
+            if _clause_negated(text, alias):
+                negated_ids.add(gid)
+                skipped_negated.append({"id": gid, "alias": alias, "reason": "negated"})
+                continue
+            matched_ids.append(gid)
+
+        # 把例子挂到同一小句命中的语法点（优先）；找不到归属就挂到第一个命中的语法点
+        examples_by_gid: dict[str, list] = {}
+        last_gid = None
+        for clause in CLAUSE_SPLIT_RE.split(note):
+            clause_lower = clause.lower()
+            clause_gids = []
+            for alias, gid in pairs:
+                if gid not in matched_ids or gid in clause_gids:
+                    continue
+                if self._alias_in(clause_lower, alias):
+                    clause_gids.append(gid)
+            if clause_gids:
+                last_gid = clause_gids[0]
+            exs = [f"{m.group(1)}→{m.group(2)}" for m in EXAMPLE_RE.finditer(clause)]
+            target = clause_gids[0] if clause_gids else last_gid
+            if exs and target:
+                examples_by_gid.setdefault(target, [])
+                for e in exs:
+                    if e not in examples_by_gid[target]:
+                        examples_by_gid[target].append(e)
 
         result = []
         for gid in matched_ids:
-            name = next(g["name"] for g in seed_data.GRAMMAR_POINTS if g["id"] == gid)
+            name = name_of[gid]
+            exs = examples_by_gid.get(gid, [])
             cur = self.grammar.get(gid)
             if cur is None:
-                self.grammar[gid] = {"name": name, "status": "pending", "source": source}
+                self.grammar[gid] = {"name": name, "status": "pending", "source": source,
+                                     "examples": list(exs)}
                 status = "added_pending"
             else:
                 status = cur["status"]
-            result.append({"id": gid, "name": name, "status": status})
+                cur.setdefault("examples", [])
+                for e in exs:
+                    if e not in cur["examples"]:
+                        cur["examples"].append(e)
+            result.append({"id": gid, "name": name, "status": status,
+                           "examples": list(self.grammar[gid].get("examples", []))})
         if not matched_ids:
             raise ValueError(f"未识别到任何已定义的语法点：{note!r}")
-        return {"matched": result, "note": note}
+        return {"matched": result, "negated_skipped": skipped_negated, "note": note}
 
     def confirm_grammar(self, ids) -> dict:
         if isinstance(ids, str):
@@ -390,9 +562,9 @@ class KnowledgeBase:
     def _detect_grammar(self, toks: list[str]) -> list[dict]:
         # 已确认的动词/形容词优先；导入时未标词性的词也允许参与词形还原。
         verbs = {w for w, it in self.vocab.items()
-                 if it.get("pos") in ("verb", "") and it["status"] == "confirmed"}
+                 if it["status"] == "confirmed" and "verb" in (_pos_set(it) | ({""} if not it.get("pos") else set()))}
         adjs = {w for w, it in self.vocab.items()
-                if it.get("pos") in ("adjective", "") and it["status"] == "confirmed"}
+                if it["status"] == "confirmed" and "adjective" in (_pos_set(it) | ({""} if not it.get("pos") else set()))}
         allowed = self.allowed_grammar()
 
         def regular_past_stem(w: str) -> str | None:
