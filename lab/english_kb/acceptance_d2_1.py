@@ -93,7 +93,8 @@ def t4_check_with_whitelist_passes_and_reports_used_names():
     used = {x["word"]: x["meaning"] for x in r["new_words_used"]}
     assert used == {"Liu Bei": "刘备", "Guan Yu": "关羽"}
     assert r["unknown_words"] == [] and r["unmatched_proper_nouns"] == []
-    return "白名单内专名+属格：边界检查通过且 new_words_used 正确"
+    assert r["word_count"] == 7 and r["content_word_count"] == 3
+    return "白名单内专名+属格：边界检查通过、new_words_used 正确、原文词数含专名"
 
 
 def t5_non_whitelisted_cao_cao_blocked():

@@ -210,6 +210,11 @@ def check_with_whitelist(kb, text: str, glossary: dict, scene_id: str) -> dict:
     report = kb.check_text(masked["masked_text"])
     # 保持与 kb.check_text 一致的基本字段，并把被遮蔽的专名按“新词使用”报告。
     report = dict(report)
+    # kb.check_text 的 word_count 只统计被遮蔽后的内容词；阅读的 50–100 词应按原文计。
+    original_tokens = TOKEN_RE.findall(_normalize_apostrophes(text))
+    report["content_word_count"] = report["word_count"]
+    report["word_count"] = len(original_tokens)
+    report["distinct_words"] = len({t.casefold() for t in original_tokens})
     report["new_words_used"] = [
         {"word": u["canonical"], "meaning": u["zh"], "count": u["count"]}
         for u in masked["used_names"]
