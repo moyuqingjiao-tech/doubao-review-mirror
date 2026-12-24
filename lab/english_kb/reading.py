@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 READING_SCHEMA_VERSION = 1
@@ -314,7 +315,14 @@ PENDING_WORD_RE = re.compile(r"[a-z]+(?:'[a-z]+)?")
 
 
 def _is_iso_text(value) -> bool:
-    return isinstance(value, str) and bool(value.strip())
+    """真正解析 ISO8601，并要求带时区偏移（冻结设计 2.1）。"""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        dt = datetime.fromisoformat(value.strip())
+    except ValueError:
+        return False
+    return dt.tzinfo is not None and dt.utcoffset() is not None
 
 
 def _validate_pending_source(src: dict) -> None:
@@ -328,12 +336,13 @@ def _validate_pending_source(src: dict) -> None:
     ver = src["story_version"]
     if ver is not None and (isinstance(ver, bool) or not isinstance(ver, int) or ver < 1):
         raise ReadingDataError("pending source.story_version 必须是正整数或 null")
-    if src["source_type"] not in PENDING_SOURCE_TYPES:
-        raise ReadingDataError(f"非法 pending source_type：{src['source_type']!r}")
+    source_type = src["source_type"]
+    if not isinstance(source_type, str) or source_type not in PENDING_SOURCE_TYPES:
+        raise ReadingDataError(f"非法 pending source_type：{source_type!r}")
     if not isinstance(src["source_sentence"], str) or not src["source_sentence"].strip():
         raise ReadingDataError("pending source.source_sentence 必须是非空字符串")
     if not _is_iso_text(src["seen_at"]):
-        raise ReadingDataError("pending source.seen_at 必须是非空时间字符串")
+        raise ReadingDataError("pending source.seen_at 必须是带时区的 ISO8601 时间")
 
 
 def validate_pending_record(rec: dict) -> None:
@@ -361,7 +370,7 @@ def validate_pending_record(rec: dict) -> None:
             raise ReadingDataError(f"pending.{f} 必须与 sources[0].{f} 一致")
     for f in ("first_seen_at", "updated_at"):
         if not _is_iso_text(rec[f]):
-            raise ReadingDataError(f"pending.{f} 必须是非空时间字符串")
+            raise ReadingDataError(f"pending.{f} 必须是带时区的 ISO8601 时间")
     if not isinstance(rec["review_note"], str):
         raise ReadingDataError("pending.review_note 必须是字符串")
 

@@ -8,7 +8,7 @@ lab/english_kb/D2-3_DESIGN.md	213	20900	# D2-3 设计冻结稿：阅读生成后
 lab/english_kb/README.md	123	7926	# 第一步：知识底座（English KB MVP）
 lab/english_kb/acceptance_d2_1.py	336	14922	"""阶段2·阶段2 D2-1 实跑验收：白名单、属格处理、数据骨架与阶段1隔离。"""
 lab/english_kb/acceptance_d2_2.py	357	16555	"""阶段2·阶段2 D2-2 实跑验收：FakeLLM + 完整校验状态机（不接真实 LLM）。"""
-lab/english_kb/acceptance_d2_3_s1.py	238	9306	"""D2-3 S1 实跑验收：pending 基础加载、完整记录校验与原子保存。"""
+lab/english_kb/acceptance_d2_3_s1.py	277	11139	"""D2-3 S1 实跑验收：pending 基础加载、完整记录校验与原子保存。"""
 lab/english_kb/acceptance_step1.py	277	11422	"""第一步验收测验：逐条执行 GPT 与 Gemini 布置的 12 项黑盒任务并打印实际结果。
 lab/english_kb/acceptance_step2_phase1.py	630	34124	# -*- coding: utf-8 -*-
 lab/english_kb/demo.py	104	4226	"""第一步（知识底座）演示脚本。
@@ -16,10 +16,10 @@ lab/english_kb/demo_step2_phase1.py	91	4811	# -*- coding: utf-8 -*-
 lab/english_kb/generate.py	90	4164	"""《三国演义》英语短文生成（第一步测试用的确定性模板版）。
 lab/english_kb/kb.py	709	31550	"""知识底座核心：词汇/语法档案 + 家长审核 + 知识边界检查。
 lab/english_kb/meanings.py	107	7692	# -*- coding: utf-8 -*-
-lab/english_kb/reading.py	399	18535	"""阶段2·阶段2（三国演义英语阅读）D2-1：白名单、属格处理与数据骨架。
+lab/english_kb/reading.py	408	18906	"""阶段2·阶段2（三国演义英语阅读）D2-1：白名单、属格处理与数据骨架。
 lab/english_kb/reading_config.json	10	217	{
 lab/english_kb/reading_engine.py	529	24531	"""阶段2·阶段2 D2-2：FakeLLM 与完整校验状态机（不接真实 LLM）。
-lab/english_kb/reading_pending.py	111	4592	"""阶段2·阶段2 D2-3 S1：pending 词汇基础加载与原子保存。
+lab/english_kb/reading_pending.py	112	4698	"""阶段2·阶段2 D2-3 S1：pending 词汇基础加载与原子保存。
 lab/english_kb/reading_pending_words.json	4	45	{
 lab/english_kb/reading_progress.json	4	48	{
 lab/english_kb/reading_stories.json	4	47	{

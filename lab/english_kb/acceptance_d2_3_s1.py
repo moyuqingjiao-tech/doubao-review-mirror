@@ -98,6 +98,8 @@ def s1_4_corrupted_json_rejected_and_unchanged():
         "invalid_json": '{"schema_version": 1, "words": {',
         "not_object": '[]',
         "bad_schema": '{"schema_version": 2, "words": {}}',
+        "schema_true": '{"schema_version": true, "words": {}}',
+        "schema_false": '{"schema_version": false, "words": {}}',
         "words_not_dict": '{"schema_version": 1, "words": []}',
         "truncated": '{"schema_version": 1, "words": {"a:b": {}}}',
     }
@@ -206,6 +208,42 @@ def s1_8_store_key_must_match_pending_id():
     return "words 字典键与记录 pending_id 不一致时明确拒绝"
 
 
+def s1_9_iso_time_and_source_type_types():
+    # 合法带时区 ISO8601
+    for ts in ("2026-12-24T08:00:00+08:00", "2026-12-24T00:00:00Z", "2026-12-24T08:00:00.123456+08:00"):
+        ok = full_record(); ok["first_seen_at"] = ts; ok["updated_at"] = ts; ok["sources"][0]["seen_at"] = ts
+        reading.validate_pending_record(ok)
+    # 非法时间：普通字符串、无效日期、无效时间、无时区
+    for field, bad_value in (
+        ("seen_at", "tomorrow"),
+        ("seen_at", "2026-99-99"),
+        ("seen_at", "not-a-date"),
+        ("seen_at", "2026-12-24T08:00:00"),  # 无时区
+        ("first_seen_at", "2026-02-30T10:00:00+08:00"),
+        ("updated_at", "2026-12-24T25:00:00+08:00"),
+    ):
+        rec = full_record()
+        if field == "seen_at":
+            rec["sources"][0]["seen_at"] = bad_value
+        else:
+            rec[field] = bad_value
+        try:
+            reading.validate_pending_record(rec)
+            raise AssertionError(f"非法时间 {field}={bad_value!r} 未被拒绝")
+        except reading.ReadingDataError:
+            pass
+    # source_type 非字符串类型统一抛 ReadingDataError（不是 TypeError）
+    for bad_type in ([], {}, 123, True, None):
+        rec = full_record()
+        rec["sources"][0]["source_type"] = bad_type
+        try:
+            reading.validate_pending_record(rec)
+            raise AssertionError(f"非法 source_type {bad_type!r} 未被拒绝")
+        except reading.ReadingDataError:
+            pass
+    return "ISO8601 真解析且要求时区；source_type 为 list/dict/int/bool/None 均抛 ReadingDataError"
+
+
 TESTS = [
     ("D2-3-S1-1 缺失文件返回空骨架不建文件", s1_1_missing_file_returns_skeleton_without_creating),
     ("D2-3-S1-2 保存与重载往返一致", s1_2_save_and_reload_roundtrip),
@@ -215,6 +253,7 @@ TESTS = [
     ("D2-3-S1-6 非法保存不触碰既有文件", s1_6_invalid_save_does_not_touch_existing_file),
     ("D2-3-S1-7 完整记录字段不变量", s1_7_field_invariants),
     ("D2-3-S1-8 字典键必须等于pending_id", s1_8_store_key_must_match_pending_id),
+    ("D2-3-S1-9 ISO时间与source_type类型校验", s1_9_iso_time_and_source_type_types),
 ]
 
 

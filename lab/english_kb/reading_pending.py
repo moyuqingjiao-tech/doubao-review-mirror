@@ -34,8 +34,9 @@ def validate_pending_data(data: dict) -> None:
     """校验 reading_pending_words.json 顶层结构与每条完整记录。"""
     if not isinstance(data, dict):
         raise PendingStoreError("reading_pending_words.json 顶层必须是对象")
-    if data.get("schema_version") != reading.READING_SCHEMA_VERSION:
-        raise PendingStoreError("reading_pending_words.json schema_version 必须为 1")
+    version = data.get("schema_version")
+    if isinstance(version, bool) or not isinstance(version, int) or version != reading.READING_SCHEMA_VERSION:
+        raise PendingStoreError("reading_pending_words.json schema_version 必须是整数 1（排除 bool）")
     words = data.get("words")
     if not isinstance(words, dict):
         raise PendingStoreError("reading_pending_words.json.words 必须是对象")
