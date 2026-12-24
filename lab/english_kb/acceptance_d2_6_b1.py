@@ -555,7 +555,13 @@ def t10_http_tamper_and_out_of_range():
     with tempfile.TemporaryDirectory() as d:
         data_dir = Path(d)
         prov = CountingProvider()
-        with mock.patch.object(rs.ReadingHandler, "_build_explain_provider", lambda self: prov):
+        provider_builds: list[bool] = []
+
+        def build_provider(self):
+            provider_builds.append(True)
+            return prov
+
+        with mock.patch.object(rs.ReadingHandler, "_build_explain_provider", build_provider):
             srv, cli = _start(data_dir, mode="fake", fixture_path=FIXTURE)
             try:
                 st, gen = cli.call("POST", "/api/reading/generate", {"scene_id": "taoyuan_oath"})
@@ -605,6 +611,7 @@ def t10_http_tamper_and_out_of_range():
                     assert body.get("ok") is False and body["error"]["code"] in (
                         "invalid_request", "story_not_found"), body
                 assert prov.calls == 0, f"非法请求不应调用模型，实际 {prov.calls}"
+                assert provider_builds == [], "非法请求不应初始化 LLM Provider"
                 assert cache_entries(data_dir) == {}, "非法请求不应写缓存"
 
                 # 合法请求：正常返回
@@ -615,6 +622,7 @@ def t10_http_tamper_and_out_of_range():
                 st, body2 = cli.call("POST", "/api/reading/explain/word",
                                      {**base, "token_idx": seed_idx, "word": tokens[seed_idx]["surface"]})
                 assert st == 200 and body2["cached"] is True
+                assert provider_builds == [], "本地命中和缓存命中不应初始化 LLM Provider"
 
                 if pure_unknown is not None:
                     st, body3 = cli.call("POST", "/api/reading/explain/word",
@@ -628,6 +636,7 @@ def t10_http_tamper_and_out_of_range():
                                       "word": tokens[seed_idx]["surface"], "need_context": True})
                 assert st == 200 and body4["context_meaning_zh"] and body4["degraded"] is False, body4
                 assert prov.calls >= 1, "需要语境含义时必须真正调用模型"
+                assert provider_builds, "真正需要语境讲解时才初始化 LLM Provider"
 
                 st, sbody = cli.call("POST", "/api/reading/explain/sentence",
                                      {**base, "sent_idx": 0, "sentence": sentences[0]})
@@ -639,6 +648,73 @@ def t10_http_tamper_and_out_of_range():
                     assert secret not in dumped
             finally:
                 _stop(srv)
+
+    # LIVE 模式且未配置 API Key：本地完整命中与缓存命中仍成功；真正需要 LLM 才返回服务不可用
+    with tempfile.TemporaryDirectory() as d2:
+        data_dir2 = Path(d2)
+        srv_f, cli_f = _start(data_dir2, mode="fake", fixture_path=FIXTURE)
+        try:
+            st, gen = cli_f.call("POST", "/api/reading/generate", {"scene_id": "taoyuan_oath"})
+            assert st == 200 and gen["ok"] is True, gen
+        finally:
+            _stop(srv_f)
+        story = gen["story"]
+        tokens = rx.tokenize(story["text"])
+        sentences = rx.split_sentences(story["text"])
+        seed_idx, _ = _pick_indices(story)
+        pure_unknown = _pick_pure_unknown(story, data_dir2)
+        base = {"story_id": story["story_id"], "story_version": story["version"]}
+        builds: list[bool] = []
+        orig_build = rs.ReadingHandler._build_explain_provider
+
+        def counting_build(self):
+            builds.append(True)
+            return orig_build(self)
+
+        key_env = "READING_LLM_API_KEY"
+        saved_key = os.environ.pop(key_env, None)
+        try:
+            with mock.patch.object(rs.ReadingHandler, "_build_explain_provider", counting_build):
+                srv_l, cli_l = _start(data_dir2, mode="live",
+                                      llm_config_path=HERE / "reading_llm_config.json")
+                try:
+                    st, b1 = cli_l.call("POST", "/api/reading/explain/word",
+                                        {**base, "token_idx": seed_idx,
+                                         "word": tokens[seed_idx]["surface"]})
+                    assert st == 200 and b1["source"] == "local" and b1["degraded"] is False, b1
+                    st, b2 = cli_l.call("POST", "/api/reading/explain/word",
+                                        {**base, "token_idx": seed_idx,
+                                         "word": tokens[seed_idx]["surface"]})
+                    assert st == 200 and b2["cached"] is True, b2
+                    assert builds == [], "无密钥时本地命中与缓存命中不应初始化 LLM Provider"
+
+                    # 句子讲解不设降级：必须明确失败
+                    st, s1 = cli_l.call("POST", "/api/reading/explain/sentence",
+                                        {**base, "sent_idx": 0, "sentence": sentences[0]})
+                    assert st == 503 and s1["error"]["code"] == "explain_unavailable", (st, s1)
+
+                    # 需要语境但本地有确认释义：按契约降级返回，不阻断阅读
+                    st, b3 = cli_l.call("POST", "/api/reading/explain/word",
+                                        {**base, "token_idx": seed_idx,
+                                         "word": tokens[seed_idx]["surface"], "need_context": True})
+                    assert st == 200 and b3["degraded"] is True and b3["degraded_reason"], b3
+                    assert b3["meaning_zh"] and b3["context_meaning_zh"] == ""
+
+                    # 本地完全没有可用释义：必须明确失败，不返回半成品
+                    if pure_unknown is not None:
+                        st, b4 = cli_l.call("POST", "/api/reading/explain/word",
+                                            {**base, "token_idx": pure_unknown["index"],
+                                             "word": pure_unknown["surface"]})
+                        assert st == 503 and b4["error"]["code"] == "explain_unavailable", (st, b4)
+                    assert builds, "真正需要 LLM 时才初始化 Provider"
+                    entries = cache_entries(data_dir2)
+                    assert len(entries) == 1, entries
+                    assert list(entries)[0].endswith(tokens[seed_idx]["surface"].casefold()), entries
+                finally:
+                    _stop(srv_l)
+        finally:
+            if saved_key is not None:
+                os.environ[key_env] = saved_key
 
 
 # ---------------------------------------------------------------------------

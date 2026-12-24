@@ -28,7 +28,7 @@ lab/english_kb/acceptance_d2_4_s3.py	591	28416	"""D2-4-S3 验收：ReadingEngine
 lab/english_kb/acceptance_d2_5_2.py	468	27174	"""D2-5-2 专项验收：阅读最小前端本地服务 + 静态页面 + FakeLLM 全链路 + 安全边界（不联网）。"""
 lab/english_kb/acceptance_d2_5_3.py	548	31583	"""D2-5-3 专项验收：答题记录持久化、历史列表、结果重开、重启幂等、损坏保护、并发安全。"""
 lab/english_kb/acceptance_d2_5_4.py	468	23680	"""D2-5-4 阅读前端集成验收与冻结：串联全链路、多故事/多版本、多次答题、刷新/重启、异常路径与冻结哈希。"""
-lab/english_kb/acceptance_d2_6_b1.py	851	42121	"""第二阶段 B1 验收：阅读查词与句子讲解（13 项）。
+lab/english_kb/acceptance_d2_6_b1.py	927	46454	"""第二阶段 B1 验收：阅读查词与句子讲解（13 项）。
 lab/english_kb/acceptance_step1.py	277	11422	"""第一步验收测验：逐条执行 GPT 与 Gemini 布置的 12 项黑盒任务并打印实际结果。
 lab/english_kb/acceptance_step2_phase1.py	630	34124	# -*- coding: utf-8 -*-
 lab/english_kb/demo.py	104	4226	"""第一步（知识底座）演示脚本。
@@ -48,7 +48,7 @@ lab/english_kb/docs/d2-5-4/02_reopened_v1_result.png	420	127434	�PNG
 lab/english_kb/docs/d2-5-4/03_home_after_reread.png	683	229962	�PNG
 lab/english_kb/docs/d2-5-4/04_progress_corrupt_error.png	347	151836	�PNG
 lab/english_kb/docs/d2-5-4/frozen_hashes.json	37	3317	{
-lab/english_kb/docs/phase2-b1/B1_IMPLEMENTATION_REPORT.md	87	8441	# 第二阶段 B1 实现交付说明（豆包，2026-12-24）
+lab/english_kb/docs/phase2-b1/B1_IMPLEMENTATION_REPORT.md	101	11165	# 第二阶段 B1 实现交付说明（豆包，2026-12-24）
 lab/english_kb/docs/phase2-b1/frozen_hashes.json	160	8103	{
 lab/english_kb/frontend/app.js	702	25585	"use strict";
 lab/english_kb/frontend/index.html	28	882	<!doctype html>
@@ -70,7 +70,7 @@ lab/english_kb/reading_pending.py	567	25877	"""阶段2·阶段2 D2-3 S1：pendin
 lab/english_kb/reading_pending_words.json	4	45	{
 lab/english_kb/reading_progress.json	4	48	{
 lab/english_kb/reading_records.py	224	8932	"""D2-5-3：阅读答题记录持久化（reading_progress.json 的 children.<child_id>.attempts）。
-lab/english_kb/reading_server.py	813	35780	"""D2-5-2：阅读最小前端本地 HTTP 服务（薄适配层）。
+lab/english_kb/reading_server.py	833	36500	"""D2-5-2：阅读最小前端本地 HTTP 服务（薄适配层）。
 lab/english_kb/reading_stories.json	4	47	{
 lab/english_kb/samples_step2/practice_log.jsonl	17	11999	{"attempt_id": "c7e2b1ca5806412195465578c0888d2e", "qid": "689ae9ad8a704f52add52
 lab/english_kb/samples_step2/progress.json	1985	55422	{

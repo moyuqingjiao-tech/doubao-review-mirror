@@ -83,6 +83,26 @@ class ApiError(Exception):
         self.message_zh = message_zh or ERROR_MESSAGES.get(code, "请求失败")
 
 
+class _LazyExplainProvider:
+    """仅在讲解确实需要 LLM 时才初始化真实 Provider。
+
+    本地完整命中、缓存命中、非法请求校验都不需要模型配置与密钥；
+    只有真正要调模型时才读取配置、解析密钥并构造 Provider。
+    """
+
+    def __init__(self, handler):
+        self._handler = handler
+        self._provider = None
+        self._lock = threading.Lock()
+
+    def generate(self, prompt: str, attempt: int = 0) -> str:
+        if self._provider is None:
+            with self._lock:
+                if self._provider is None:
+                    self._provider = self._handler._build_explain_provider()
+        return self._provider.generate(prompt, attempt)
+
+
 def _now_iso() -> str:
     return datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds")
 
@@ -551,7 +571,7 @@ class ReadingHandler(BaseHTTPRequestHandler):
             cache_path=self.server.data_dir / "reading_explain_cache.json",
             kb_obj=kb.KnowledgeBase.from_seed(),
             glossary=reading.load_scene_glossary(),
-            provider=self._build_explain_provider(),
+            provider=_LazyExplainProvider(self),
         )
 
     def _handle_explain_word(self) -> dict:

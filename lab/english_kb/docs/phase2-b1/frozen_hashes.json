@@ -4,7 +4,7 @@
   "modified_files": {
     "reading_server.py": {
       "baseline": "40fc3f339b2653c6c61010fd42e5ac640afe7611bef6c1890994a98c8fff4f84",
-      "current": "e9713a18db161154c3d2e36cd3cc372859c4df041f876fa8075541d80b9d2074"
+      "current": "0c584380615c181d35fe4e395f536360f0286e4d4ec9690908320873c403a06d"
     },
     "frontend/app.js": {
       "baseline": "575b9c3847e4932b0bb02b7b20961a3c5d7d65c7bd27c861898a0d3e2b5bc375",
@@ -23,7 +23,7 @@
       "current": "e23a624efd0818c24205d3ec5d3ba2f0ec92eae1a7350f652ab71490a9509079"
     },
     "acceptance_d2_6_b1.py": {
-      "current": "8b5b929713732e3ad2303e9ec3930af3c74891543acc37410df8514f5d5485f6"
+      "current": "36dd34c68b1d7255fb692da932c28450276b28b186caae1acc2099130460ba35"
     }
   },
   "unchanged_files": {
