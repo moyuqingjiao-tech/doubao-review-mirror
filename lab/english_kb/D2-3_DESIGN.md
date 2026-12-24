@@ -53,7 +53,15 @@
 
 1. **只接受程序校验结果或明确家长操作**：
    - 程序校验结果入口 `collect_from_validation(scene_id, story_id, story_version, source_type, text, unknown_words)`：`unknown_words` 必须来自 `reading.check_with_whitelist()` 的 `unknown_words` 列表；程序用 `find_sentence(text, word)` 生成 `source_sentence`，并要求该句非空、包含该词（大小写不敏感），否则拒绝写入。
-   - 失败草稿入口 `collect_from_failed_record(failure_record)`：仅解析 `failed_attempts.jsonl` 中程序产生的失败诊断（`errors` 中 `kind` 为 `unknown_words` / `question_boundary` / `option_boundary` 的 `unknown_words` 证据），生成 `failed_draft_story` / `failed_draft_question` / `failed_draft_option` 来源；未发布故事 `story_version=null`。
+   - 失败草稿入口 `collect_from_failed_record(failure_record)`：**遍历 `failure_record["attempts"][*]["errors"][*]`（`errors` 位于每轮 `attempts[]` 内，不是失败记录顶层字段）**，接受以下程序产生的未知词错误类型：
+     - `unknown_words` → 来源类型 `failed_draft_story`
+     - `question_boundary` → 来源类型 `failed_draft_question`
+     - `option_boundary` → 来源类型 `failed_draft_option`
+     - `answer_option_boundary` → 来源类型 `failed_draft_option`（D2-2 对正确答案选项的未知词单独使用此 kind，必须覆盖）
+     - 只收集 `unknown_words[]` 中同时具备有效 `word` 与 `sentence` 证据的记录；**纯语法错误（`grammar_flags`）、结构错误（`structure`）、词数错误（`word_count`）、Schema 错误（`schema`）不得当作新词收集**。
+     - `source_sentence` 必须能在对应错误记录的原始 `text` 字段中找到，并且包含该 `word`（大小写不敏感）；若任一项不满足，拒绝收集并抛 `ReadingDataError`，**不得猜测原句、不得只凭单词拼造句子**。
+     - 同一词在多轮重写中出现时，按既定来源去重规则保留不同来源证据（`story_id`、`story_version`、`source_type`、`source_sentence` 四元组不同则保留）。
+     - 未发布故事 `story_version=null`。
    - 家长显式操作入口 `add_parent_word(...)`：必须显式给出 `scene_id`、`word`、`source_sentence`，`source_type="parent_manual"`；不接受来自 LLM 的 `new_words` 字段。
 2. **拒绝模型自报**：D2-2 的严格 Schema 不放宽；D2-3 不把 LLM 返回的 `new_words`、`approved_words`、`whitelist` 等字段写入 pending。`new_words` 只能由程序白名单生成，不能作为 pending 来源。
 3. **成功故事与 pending 的关系**：成功发布的故事已全部通过边界检查，不含超纲词，所以成功发布本身不自动新增 pending；D2-3 在 `ReadingEngine.generate_story()` 增加**可选** `pending_store` 参数：三轮失败并写完失败日志后，若传入 `pending_store`，由它从失败诊断中收集程序发现的超纲词；默认 `None` 保持 D2-2 原行为（D2-2 回归不变）。
@@ -64,7 +72,7 @@
 - **同词同 scene 再次出现**：不新建记录；把新来源追加到 `sources`，不改变原 `status`（尤其 `rejected` 不因再次出现而自动变回 `pending`）。
 - **来源去重键**：`(story_id, story_version, source_type, source_sentence)`；四元组相同则幂等不重复追加；不同 story_id 或不同 story_version 或不同原句都保留为独立来源（满足 T02/T03，不丢来源）。
 - **首次字段**：`first_seen_at`、`story_id`、`story_version`、`source_sentence`、`source_type` 保持首次值；`updated_at` 在新增来源或状态/备注变更时更新；完全重复的幂等写入不改变 `updated_at`。
-- **单词规范化**：写入前 `strip().lower()`；只允许单个英文词/缩写式（正则 `[a-z]+(?:'[a-z]+)?`）；拒绝空串、数字、中文、含空格短语，避免把整句误当词条。
+- **单词规范化**：先校验 `word` 类型为字符串并 `strip().lower()`，按正则 `[a-z]+(?:'[a-z]+)?` 校验通过后才允许生成 `pending_id`（不能先拼 ID 再校验）；拒绝空串、数字、中文、含空格短语，避免把整句误当词条。
 
 ### 2.4 生命周期
 
@@ -183,7 +191,7 @@ D2-3 的读取器兼容 D2-2 旧行（无 `failure_id` 也可读取）；新写�
 | T10 | pending 文件损坏 | 明确抛 `ReadingDataError`，不静默覆盖或清空 |
 | T11 | 写入过程中异常 | 临时文件/替换失败时原文件字节不变、无半写入文件、无数据丢失 |
 | T12 | 重复执行导出/撤销后重导 | 不重复制造词条、不改变 pending 状态、导出条目确定且唯一；`approved_for_kb → rejected` 后再次导出不再含该条并更新 `export_hash` |
-| T13 | 三轮生成失败 | 失败日志保留、正式故事库不出现该故事；传入 pending_store 时只记录程序发现的超纲词及来源 |
+| T13 | 三轮生成失败 | 失败日志保留、正式故事库不出现该故事；传入 pending_store 时只记录程序发现的超纲词及来源；覆盖 `attempts[].errors[]` 内 `unknown_words` / `question_boundary` / `option_boundary` / `answer_option_boundary` 四种 kind（正确答案选项映射 `failed_draft_option`），纯语法/结构/词数错误不收集，原句不在原始 text 或缺少 word/sentence 时拒绝收集 |
 | T14 | 成功发布故事 | 发布版本与 `reading_stories.json` 不被 pending 操作覆盖/改写 |
 | T15 | 阶段1隔离 | `kb.py/training.py` 哈希、阶段1数据文件哈希均不变（或不存在仍不创建） |
 | T16 | 重启后读取 | 新实例重新加载后故事、pending、导出与失败日志状态一致 |
