@@ -18,10 +18,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 import reading
+import reading_pending
 
 LLM_OUTPUT_KEYS = {"draft_text", "questions"}
 LLM_QUESTION_KEYS = {"question", "options", "correct_option", "evidence"}
@@ -424,7 +426,7 @@ class ReadingEngine:
             )
         return raw
 
-    def generate_story(self, scene_id: str, story_id: str | None = None) -> dict:
+    def generate_story(self, scene_id: str, story_id: str | None = None, pending_store=None) -> dict:
         reading.get_scene(self.glossary, scene_id)  # 校验 scene_id
         max_attempts = self._effective_max_attempts()
         story_id = story_id or f"story_{scene_id}"
@@ -480,18 +482,21 @@ class ReadingEngine:
             previous_raw = raw
 
         # 三次均失败：只写诊断日志，绝不写正式故事库
+        created_at = _now_iso()
         record = {
             "type": "failed_generation",
+            "failure_id": f"{story_id}:{scene_id}:{created_at}:{uuid.uuid4().hex[:8]}",
             "scene_id": scene_id,
             "story_id": story_id,
             "attempt_count": len(attempt_records),
             "failure_reasons": [e.get("message") or e.get("kind") for r in attempt_records for e in r["errors"]],
             "attempts": attempt_records,
-            "created_at": _now_iso(),
+            "created_at": created_at,
         }
-        self.failed_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.failed_path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        # D2-3：经 reading_pending 只追加单条并逐行校验损坏；默认仍不触碰 pending。
+        reading_pending.append_failed_attempt(self.failed_path, record)
+        if pending_store is not None:
+            pending_store.collect_from_failed_record(record)
         return {
             "ok": False, "published": False, "attempts": len(attempt_records),
             "attempt_records": attempt_records, "failure_record": record,

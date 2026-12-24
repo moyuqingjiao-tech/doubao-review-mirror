@@ -11,6 +11,7 @@ S1 范围（按冻结设计 4b56fbc）：
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import re
@@ -299,6 +300,170 @@ class PendingWordStore:
             return copy.deepcopy(rec)
 
         return self._update(mutate)
+
+    # ------------------------------------------------------------------
+    # D2-3 S3：KB 显式导出（只产数据，不触碰 KB / pending 状态）
+    # ------------------------------------------------------------------
+
+    def export_kb_candidates(self, export_path=None, *, exported_at=None, kb_fingerprint=None):
+        if kb_fingerprint is not None and not isinstance(kb_fingerprint, str):
+            raise PendingStoreError("kb_fingerprint 必须是字符串或 None")
+        ts = _coerce_now(exported_at)
+        with self._lock:
+            data = self.load()
+            entries = []
+            for pending_id in sorted(data["words"]):
+                rec = data["words"][pending_id]
+                if rec.get("status") != "approved_for_kb":
+                    continue
+                reading.validate_pending_record(rec)  # 导出前再次严格校验当前记录
+                if rec["status"] != "approved_for_kb":
+                    continue  # 再次确认当前确为 approved_for_kb，否则剔除
+                entries.append({
+                    "pending_id": rec["pending_id"],
+                    "word": rec["word"],
+                    "scene_id": rec["scene_id"],
+                    "source_sentence": rec["source_sentence"],
+                    "source_pending_status": "approved_for_kb",
+                    "sources": copy.deepcopy(rec["sources"]),
+                })
+            export_hash = _entries_hash(entries)
+            export = {
+                "schema_version": reading.READING_SCHEMA_VERSION,
+                "export_kind": "pending_kb_review",
+                "not_kb_confirmed": True,
+                "exported_at": ts,
+                "export_hash": export_hash,
+                "entries": entries,
+            }
+            if kb_fingerprint is not None:
+                export["kb_fingerprint"] = kb_fingerprint
+            target = Path(export_path) if export_path is not None else self.path.with_name("reading_kb_export.json")
+            _atomic_write_json(target, export)
+            return copy.deepcopy(export)
+
+
+def _entries_hash(entries: list[dict]) -> str:
+    canonical = json.dumps(entries, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _atomic_write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = None
+    try:
+        fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
+        tmp_path = Path(tmp_name)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def export_kb_candidates(pending_path, export_path=None, *, exported_at=None, kb_fingerprint=None):
+    """模块级入口：只读 pending 文件，输出独立导出 JSON；绝不修改 pending/KB。"""
+    store = PendingWordStore(path=pending_path)
+    return store.export_kb_candidates(export_path=export_path, exported_at=exported_at, kb_fingerprint=kb_fingerprint)
+
+
+# ------------------------------------------------------------------
+# D2-3 S3：failed_attempts.jsonl 只追加、读取校验、损坏保护
+# ------------------------------------------------------------------
+
+_FAILED_LOCK = threading.RLock()
+
+
+def _validate_failed_record_shape(record, *, require_failure_id: bool) -> None:
+    if not isinstance(record, dict):
+        raise PendingStoreError("failed_attempts 记录必须是对象")
+    if not isinstance(record.get("type"), str) or not record["type"].strip():
+        raise PendingStoreError("failed_attempts 记录缺少非空字符串 type")
+    if not isinstance(record.get("attempts"), list):
+        raise PendingStoreError("failed_attempts 记录缺少列表 attempts")
+    if require_failure_id:
+        if not isinstance(record.get("failure_id"), str) or not record["failure_id"].strip():
+            raise PendingStoreError("新写入的 failed_attempts 记录必须带非空字符串 failure_id")
+    elif "failure_id" in record:
+        if not isinstance(record["failure_id"], str) or not record["failure_id"].strip():
+            raise PendingStoreError("failed_attempts.failure_id 必须是非空字符串")
+
+
+def read_failed_attempts(path) -> list[dict]:
+    """逐行校验并读取 failed_attempts.jsonl；损坏行带行号抛 ReadingDataError。"""
+    p = Path(path)
+    with _FAILED_LOCK:
+        if not p.exists():
+            return []
+        try:
+            raw = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise PendingStoreError(f"无法读取 failed_attempts 文件：{exc}") from exc
+        records = []
+        for lineno, line in enumerate(raw.splitlines(), start=1):
+            if not line.strip():
+                raise PendingStoreError(f"failed_attempts.jsonl 第{lineno}行损坏：空行不是合法 JSON 记录")
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise PendingStoreError(f"failed_attempts.jsonl 第{lineno}行损坏：非法 JSON（{exc.msg}）") from exc
+            try:
+                _validate_failed_record_shape(rec, require_failure_id=False)
+            except PendingStoreError as exc:
+                raise PendingStoreError(f"failed_attempts.jsonl 第{lineno}行损坏：{exc}") from exc
+            records.append(rec)
+        return records
+
+
+def append_failed_attempt(path, record: dict) -> None:
+    """只追加单条 JSON+换行并 flush/fsync；追加前逐行校验已有文件，损坏则原样报错。"""
+    p = Path(path)
+    with _FAILED_LOCK:
+        _validate_failed_record_shape(record, require_failure_id=True)
+        if p.exists():
+            read_failed_attempts(p)  # 损坏行直接抛错，不改原文件
+        line = json.dumps(record, ensure_ascii=False) + "\n"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with p.open("a", encoding="utf-8", newline="\n") as f:
+            f.write(line)
+            f.flush()
+            os.fsync(f.fileno())
+
+
+def copy_corrupt_failed_attempts(src_path, dest_path=None) -> Path:
+    """显式只读隔离/复制原日志到 failed_attempts.corrupt.jsonl；绝不改写或删除原文件。"""
+    src = Path(src_path)
+    with _FAILED_LOCK:
+        if not src.exists():
+            raise PendingStoreError(f"failed_attempts 文件不存在：{src}")
+        dest = Path(dest_path) if dest_path is not None else src.with_name("failed_attempts.corrupt.jsonl")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with src.open("rb") as rf:
+            data = rf.read()
+        tmp_path = None
+        try:
+            fd, tmp_name = tempfile.mkstemp(dir=str(dest.parent), prefix=dest.name + ".", suffix=".tmp")
+            tmp_path = Path(tmp_name)
+            with os.fdopen(fd, "wb") as wf:
+                wf.write(data)
+                wf.flush()
+                os.fsync(wf.fileno())
+            os.replace(tmp_path, dest)
+            tmp_path = None
+        finally:
+            if tmp_path is not None and tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
+        return dest
 
 
 def _normalize_word(raw) -> str:
