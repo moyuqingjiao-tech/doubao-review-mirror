@@ -687,7 +687,7 @@ class OpenAICompatibleProvider:
         request_bytes = request_head + payload
 
         last_progress = time.monotonic()
-        addr = self._resolve_host(host, port, ctx, last_progress)
+        addr, last_progress = self._resolve_host(host, port, ctx, last_progress)
         sock: socket.socket | None = None
         raw_sock: socket.socket | None = None
         try:
@@ -786,7 +786,8 @@ class OpenAICompatibleProvider:
         result = box.get("result") or []
         if not result:
             raise LLMTransportError("DNS 解析结果为空", error_code="dns_error")
-        return result[0]
+        # DNS 成功完成属于阶段进展：刷新无进展基线，供后续 TCP 建连使用。
+        return result[0], time.monotonic()
 
     def _connect_socket(self, sock: socket.socket, sockaddr: Any, ctx: GenerationContext, last_progress: float) -> float:
         err = sock.connect_ex(sockaddr)

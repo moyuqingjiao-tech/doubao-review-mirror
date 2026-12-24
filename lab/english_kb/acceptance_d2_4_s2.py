@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import selectors
 import shutil
 import socket
 import socketserver
@@ -708,10 +709,121 @@ def run():
                 socket.getaddrinfo = real_getaddrinfo
                 gate.set()
         check("22_dns_total_deadline", test_22_dns_total_deadline)
+
+        def test_23_dns_success_refreshes_progress_baseline():
+            real_getaddrinfo = socket.getaddrinfo
+
+            def slow_dns(*args, **kwargs):
+                time.sleep(0.75)
+                return real_getaddrinfo(*args, **kwargs)
+
+            socket.getaddrinfo = slow_dns
+            try:
+                cfg = _make_config(port, "/ok", timeout_seconds=1, total_timeout_seconds=10, max_transport_retries=0)
+                p = OpenAICompatibleProvider(cfg, environ={"READING_LLM_TEST_KEY": "sk-test-secret-123"})
+                orig_connect = p._connect_socket
+                seen = {}
+
+                def watch_connect(sock, sockaddr, ctx, lp):
+                    seen["age"] = time.monotonic() - lp
+                    return orig_connect(sock, sockaddr, ctx, lp)
+
+                p._connect_socket = watch_connect
+                start = time.monotonic()
+                out = p.generate("hi", 0)
+                elapsed = time.monotonic() - start
+                assert out == '{"draft_text":"Tom is happy.","questions":[]}'
+                assert elapsed >= 0.75, elapsed
+                assert seen["age"] < 0.25, seen
+            finally:
+                socket.getaddrinfo = real_getaddrinfo
+        check("23_dns_success_refreshes_progress_baseline", test_23_dns_success_refreshes_progress_baseline)
+
+        def _make_direction_provider():
+            p = _provider(port, "/ok")
+            events = []
+
+            def fake_wait(sock, event, ctx, lp, timeout_seconds):
+                events.append(event)
+                return time.monotonic()
+
+            p._wait_io = fake_wait
+            return p, events
+
+        def test_24_tls_handshake_want_read_and_want_write_success():
+            class FakeTLSSock:
+                def __init__(self, seq):
+                    self.seq = list(seq)
+                    self.calls = 0
+
+                def do_handshake(self):
+                    self.calls += 1
+                    if self.seq:
+                        exc = self.seq.pop(0)
+                        if exc is not None:
+                            raise exc
+
+            ctx = GenerationContext(deadline_monotonic=time.monotonic() + 10, max_http_requests=2)
+            for seq, expected_events in [
+                ([ssl.SSLWantReadError(), None], [selectors.EVENT_READ]),
+                ([ssl.SSLWantWriteError(), None], [selectors.EVENT_WRITE]),
+                ([ssl.SSLWantReadError(), ssl.SSLWantWriteError(), ssl.SSLWantReadError(), None],
+                 [selectors.EVENT_READ, selectors.EVENT_WRITE, selectors.EVENT_READ]),
+            ]:
+                p, events = _make_direction_provider()
+                fake = FakeTLSSock(seq)
+                out = p._tls_handshake(fake, ctx, time.monotonic(), "sk-test-secret-123")
+                assert fake.calls == len(seq)
+                assert events == expected_events, (events, expected_events)
+                assert out > 0
+        check("24_tls_handshake_want_read_want_write", test_24_tls_handshake_want_read_and_want_write_success)
+
+        def test_25_tls_send_recv_direction_switching():
+            p, events = _make_direction_provider()
+            ctx = GenerationContext(deadline_monotonic=time.monotonic() + 10, max_http_requests=2)
+
+            class FakeSendSock:
+                def __init__(self):
+                    self.calls = 0
+
+                def send(self, data):
+                    self.calls += 1
+                    if self.calls == 1:
+                        raise ssl.SSLWantReadError()
+                    if self.calls == 2:
+                        raise ssl.SSLWantWriteError()
+                    return len(data)
+
+            fs = FakeSendSock()
+            lp = p._send_all(fs, b"abc", ctx, time.monotonic(), "sk-test-secret-123")
+            assert events == [selectors.EVENT_READ, selectors.EVENT_WRITE]
+            assert lp > 0
+            assert fs.calls == 3
+
+            events.clear()
+
+            class FakeRecvSock:
+                def __init__(self):
+                    self.calls = 0
+
+                def recv(self, n):
+                    self.calls += 1
+                    if self.calls == 1:
+                        raise ssl.SSLWantWriteError()
+                    if self.calls == 2:
+                        raise ssl.SSLWantReadError()
+                    return b"x"
+
+            fr = FakeRecvSock()
+            data = p._recv_once(fr, ctx, time.monotonic(), "sk-test-secret-123")
+            assert data == b"x"
+            assert events == [selectors.EVENT_WRITE, selectors.EVENT_READ]
+            assert fr.calls == 3
+        check("25_tls_send_recv_direction_switching", test_25_tls_send_recv_direction_switching)
     finally:
         server.stop()
 
-    print(f"\nD2-4-S2 RESULT: {len(results)}/22 PASSED")
+    print(f"\nD2-4-S2 RESULT: {len(results)}/25 PASSED")
 
 
 if __name__ == "__main__":
