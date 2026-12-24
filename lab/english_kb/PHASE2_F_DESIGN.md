@@ -1,6 +1,6 @@
-# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v4
+# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v5
 
-提出：豆包。日期：2026-12-24。v4 已按 GPT 对 v3（固定 SHA `7836c0c06d0db76c9b5ca63b5c64a2a94adfe5dd`）的裁定处方修订，见 §10。
+提出：豆包。日期：2026-12-24。v5 已按 GPT 对 v4（固定 SHA `02b4685be5c6fb7ba8f44bb8e45db86dc7453ab1`）的裁定处方修订，见 §10。
 上游：第二阶段总路线由 GPT 裁定为 B 阅读增强 → G 个性化基础 → **F 学习报告** → A 家长资料导入 → D 家长工作台 → C 听力 → E 诊断补弱 → H 小程序。B1 冻结于 `36e2e89490b29626348a11e9b0b938812028f1f9`；G 冻结于 `ac07b7e4c7cc60cf8302bb4dc56c71485e2c4eb7`。
 
 ## 1. 目标与边界
@@ -74,7 +74,8 @@
   - `last_score` = **最新一条**（`submitted_at` 升序最后一条）的 `score`
   - `total` = 最新一条的 `total`
   - `first_submitted_at` / `last_submitted_at` = 最早 / 最晚有效时间
-  - `story_title` / `scene_id` / `word_count` = 记录快照优先，缺失用故事元信息补，仍缺失为 `null`
+  - `story_title` / `scene_id`：记录快照优先，缺失时使用对应故事版本元信息补齐，仍缺失为 `null`
+  - `word_count`：**只从对应故事版本元信息读取，不从 attempt 记录读取**（现有服务端保存 attempt 时只含 `story_title` 与 `scene_id`，不含 `word_count`）；必须是非负整数且排除 `bool`；缺失或非法时 `words_read` 置 `null`、`partial` 置 `true`
   - 排序：按 `last_submitted_at` 倒序
 - **错题清单**（只做事实展示，不推断薄弱点、不推荐训练、不生成建议）：窗口内有效时间记录中 `results[].is_correct = false` 的条目，按 `(story_key, question_id)` 聚合（`story_key` 恒有值，见 §3.1）：
   - `wrong_count` = 该键下 `is_correct = false` 条数
@@ -212,11 +213,20 @@
 2. **必改 2（§3.2 每日趋势必须明确时区转换）**：有效时间允许任何带时区偏移的 ISO 时间，直接取 `.date()` 不一定是北京时间日期。→ v4 §3.2 已改为：有效时间解析后统一 `astimezone` 到 `+08:00` 再取日期聚合 `daily`；窗口比较一律使用带时区的 `datetime` 对象，不得直接比较不同偏移的日期字符串；§3.3 的 `daily` 口径同步改为「归一后的日期部分」。
 3. **验收补充**：§7 第 16 项已增加「`story_id` 为空字符串或不符合 `STORY_ID_RE`、`story_version` 为 0 或负数、非空 `story_key` 与规范键不一致 → 500 `records_corrupt`」及正则一致性断言；第 15 项已增加「同一时刻分别用 `+08:00` 与其他时区偏移表示时必须归入同一个北京时间日期」。
 4. 其余 19 项验收与文件边界**保持不变**。
-5. 授权状态 → **v3 方向通过，暂不授权实现**；本 v4 复审通过后即可授权实现。
+5. 授权状态 → **v3 方向通过，暂不授权实现**；v4 复审通过后即可授权实现。
+
+### 9.4 对 v4 的裁定（v5 已落实）
+
+1. v4 的两项处方落实**通过**：故事身份字段自行校验、规范 `story_key` 一致性校验，以及统一转换到北京时间后聚合每日趋势。
+2. **必改（唯一）**：§3.3 原写「`story_title` / `scene_id` / `word_count` = 记录快照优先」与实际持久化结构不符——现有 `reading_server.py` 保存 attempt 时只写入 `story_title` 与 `scene_id`，**不含 `word_count`**。→ v5 §3.3 已改为：`story_title` / `scene_id` 记录快照优先、缺失用故事版本元信息补齐；`word_count` **只从对应故事版本元信息读取，不从 attempt 记录读取**，必须是非负整数且排除 `bool`，缺失或非法时 `words_read` 置 `null`、`partial` 置 `true`。
+3. §3.1 字段映射表保持不变（它只列了 `story_title` / `scene_id`，未错误声称记录保存了 `word_count`）。
+4. 其余设计内容**通过**，无须增加验收项。
+5. 授权状态 → **v4 暂不授权开工**；本 v5 复审通过后即可授权实现。
 
 ## 10. 修订记录
 
 - v1（2026-12-24，固定 SHA `be2e5f3134acc6840b707f4548f8800e160c9674`）：候选设计稿。GPT 裁定「设计方向通过，v1 暂不授权实现」，指出统计口径尚未闭合（尤其无效时间戳如何参与窗口统计、报告字段如何映射现有 attempt 结构），并给出 8 条裁定 + 5 项必补验收。
 - v2（固定 SHA `a890f0940a89955dff92728a3b20775c11121cc7`）：只改设计稿，未写任何实现代码——①§3.1 新增持久化字段映射表与故事版本定位规则，明确不重新判分、不重新生成结果；②§3.2 闭合时间与窗口口径（无效时间不进任何窗口统计、`undated_attempts` 不受 `days` 影响、晚于 `until` 的记录仍计入并单列 `future_attempts`）；③§3.3 补齐故事聚合边界与错题聚合规则；④§3.4 写死讲解缓存的严格校验、降级契约、键解析与 Top N 标准化口径、`ignored_keys` 暴露；⑤§4 响应结构补 `notes` / `future_attempts` / `explain.reason`；⑥§5 前端三档窗口、口径说明、缓存损坏提示、`@media print`；⑦§7 验收由 14 项扩为 19 项。GPT 终审：方向无误，但指出与 `reading_records` 现有数据契约冲突，给出 3 条必改 + 验收补充，暂不授权开工。
 - v3（固定 SHA `7836c0c06d0db76c9b5ca63b5c64a2a94adfe5dd`）：只改设计稿——①§3.1 按现有 `record_fingerprint()` 契约改写故事身份字段约束，并删除 `attempt_id` 映射项；②§3.3 删除不可达的 `unkeyed_attempts` 及其相关分支；③§4 响应示例删除 `unkeyed_attempts`；④§7 第 07 项扩展、第 16 项改为验证 `story_key` 缺失时的身份回退；⑤§9 增列对 v2 的终审裁定。GPT 裁定：v3 方向通过、暂不授权实现，指出仍有两处数据契约需修正（高估 `list_attempts()` 校验能力、每日趋势未明确时区转换）。
-- v4（本次）：只改设计稿，未写任何实现代码——①§3.1 改为 F 自行校验 `story_id`（非空 + `STORY_ID_RE`）与 `story_version`（正整数、排除 `bool`）、`story_key` 非空时必须等于规范键（不一致或类型非法即 `records_corrupt`）、归属以存储桶为准且不使用记录内部 `child_id`，并写明不 import `reading_server`、模块内自带 `STORY_ID_RE` 并由验收断言一致性；②§3.2 增加时区归一（解析后统一 `astimezone` 到 `+08:00` 再取日期、窗口一律用带时区 `datetime` 比较、不得比较不同偏移的日期字符串），§3.3 的 `daily` 口径同步；③§7 第 15 项增加跨时区同一时刻归入同一北京时间日期，第 16 项增加三类身份 / 规范键不一致的 `records_corrupt` 与正则一致性断言；④§9.3 记录对 v3 的裁定。
+- v4（固定 SHA `02b4685be5c6fb7ba8f44bb8e45db86dc7453ab1`）：只改设计稿——①§3.1 改为 F 自行校验 `story_id`（非空 + `STORY_ID_RE`）与 `story_version`（正整数、排除 `bool`）、`story_key` 非空时必须等于规范键、归属以存储桶为准且不使用记录内部 `child_id`，并写明不 import `reading_server`、模块内自带 `STORY_ID_RE` 并由验收断言一致性；②§3.2 增加时区归一，§3.3 的 `daily` 口径同步；③§7 第 15、16 项补验收；④§9.3 记录对 v3 的裁定。GPT 裁定：两项处方通过，只剩一处必改（`word_count` 的数据来源描述与持久化结构不符）。
+- v5（本次）：只改设计稿，未写任何实现代码——§3.3 故事明细的 `word_count` 改为**只从对应故事版本元信息读取、不从 attempt 记录读取**（现有服务端保存 attempt 时只含 `story_title` 与 `scene_id`），并写明必须是非负整数且排除 `bool`、缺失或非法时 `words_read` 置 `null` 且 `partial` 置 `true`；`story_title` / `scene_id` 保持记录快照优先、缺失用元信息补齐；§9.4 记录对 v4 的裁定。
