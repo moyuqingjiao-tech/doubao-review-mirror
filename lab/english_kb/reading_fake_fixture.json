@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "note": "D2-5-2 独立 FakeLLM 演示样例（确定性、无密钥、非生产测试数据，仅供 READING_LLM_MODE=fake 使用）",
+  "scenes": {
+    "taoyuan_oath": {
+      "draft_text": "Liu Bei, Guan Yu, and Zhang Fei are brothers. They are in a small garden in Zhuo County. The garden is good. There are many trees and flowers in the garden. The three men are good friends. They talk and laugh under a big tree. They say, \"We are brothers now. We can help our friends. Our home is here.\" Liu Bei is happy. Guan Yu is happy. Zhang Fei is happy. They like the garden and they like their new brothers. It is a good day for the three men.",
+      "questions": [
+        {
+          "question": "Where are Liu Bei, Guan Yu, and Zhang Fei?",
+          "options": ["In a garden", "In a school", "At a river"],
+          "correct_option": "In a garden",
+          "evidence": "They are in a small garden in Zhuo County."
+        },
+        {
+          "question": "What do the three men say?",
+          "options": ["We are brothers now.", "We are teachers now.", "We are at home now."],
+          "correct_option": "We are brothers now.",
+          "evidence": "We are brothers now."
+        },
+        {
+          "question": "Are the three men happy?",
+          "options": ["Yes, they are.", "No, they are not.", "Yes, they can."],
+          "correct_option": "Yes, they are.",
+          "evidence": "Liu Bei is happy."
+        }
+      ]
+    },
+    "three_visits": {
+      "draft_text": "Liu Bei is a good man. He has two good brothers. They are Guan Yu and Zhang Fei. They want to see Zhuge Liang. They go to Longzhong. They go there one time. Zhuge Liang is not at home. They go there two times. Zhuge Liang is not at home. They go there three times. Zhuge Liang is at home. Liu Bei and Zhuge Liang talk in the home. They want to help the people. They want to help their country. Guan Yu and Zhang Fei are happy. It is a good day for the four men.",
+      "questions": [
+        {
+          "question": "Who do the three men want to see?",
+          "options": ["They want to see Zhuge Liang.", "They want to see Liu Bei.", "They want to see Guan Yu."],
+          "correct_option": "They want to see Zhuge Liang.",
+          "evidence": "They want to see Zhuge Liang."
+        },
+        {
+          "question": "Where do they go?",
+          "options": ["They go to Longzhong.", "They go to a school.", "They go to a garden."],
+          "correct_option": "They go to Longzhong.",
+          "evidence": "They go to Longzhong."
+        },
+        {
+          "question": "How many times do they go there?",
+          "options": ["They go there three times.", "They go there two times.", "They go there one time."],
+          "correct_option": "They go there three times.",
+          "evidence": "They go there three times."
+        }
+      ]
+    },
+    "red_cliffs": {
+      "draft_text": "Liu Bei is a good man. He has two good brothers. They are Guan Yu and Zhang Fei. They are near the river. Cao Cao is a bad man. He has many men. He wants to fight. Liu Bei wants to help the people. He talks with Zhuge Liang. Zhuge Liang talks with Zhou Yu. Zhou Yu wants to help Liu Bei. Huang Gai is a good friend. They fight Cao Cao at Red Cliffs. Cao Cao is sad. Liu Bei and his friends are happy. They help the people. It is a good day for them.",
+      "questions": [
+        {
+          "question": "Who wants to fight?",
+          "options": ["Cao Cao wants to fight.", "Zhuge Liang wants to fight.", "Huang Gai wants to fight."],
+          "correct_option": "Cao Cao wants to fight.",
+          "evidence": "He wants to fight."
+        },
+        {
+          "question": "Where are Liu Bei and his brothers?",
+          "options": ["They are near the river.", "They are in a garden.", "They are at a school."],
+          "correct_option": "They are near the river.",
+          "evidence": "They are near the river."
+        },
+        {
+          "question": "Who is a good friend?",
+          "options": ["Huang Gai is a good friend.", "Cao Cao is a good friend.", "Zhou Yu is a bad friend."],
+          "correct_option": "Huang Gai is a good friend.",
+          "evidence": "Huang Gai is a good friend."
+        }
+      ]
+    }
+  }
+}

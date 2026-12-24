@@ -1,6 +1,6 @@
 # 目录清单（publish_mirror.py 自动生成，别手改）
 # 用途：网页版 GPT/Gemini 打不开 GitHub 目录页(tree)，需要目录结构时把这个文件的 blob 链接给它。
-# 目录：lab/english_kb    文件数（不含本清单）：41
+# 目录：lab/english_kb    文件数（不含本清单）：50
 
 路径	行数	字节	首行
 lab/english_kb/.gitignore	4	48	out/
@@ -18,21 +18,30 @@ lab/english_kb/acceptance_d2_4.py	416	19239	"""D2-4-S4 完整验收：全量模�
 lab/english_kb/acceptance_d2_4_s1.py	434	16688	"""D2-4-S1 单元测试：接口、配置校验、执行上下文与脱敏工具（不联网）。"""
 lab/english_kb/acceptance_d2_4_s2.py	830	35433	"""D2-4-S2 验收：OpenAICompatibleProvider（本地 mock server，不访问外网）。"""
 lab/english_kb/acceptance_d2_4_s3.py	591	28416	"""D2-4-S3 验收：ReadingEngine 接入真实 Provider、失败日志、pending 与发布保护（本地 mock server）。"""
+lab/english_kb/acceptance_d2_5_2.py	443	25730	"""D2-5-2 专项验收：阅读最小前端本地服务 + 静态页面 + FakeLLM 全链路 + 安全边界（不联网）。"""
 lab/english_kb/acceptance_step1.py	277	11422	"""第一步验收测验：逐条执行 GPT 与 Gemini 布置的 12 项黑盒任务并打印实际结果。
 lab/english_kb/acceptance_step2_phase1.py	630	34124	# -*- coding: utf-8 -*-
 lab/english_kb/demo.py	104	4226	"""第一步（知识底座）演示脚本。
 lab/english_kb/demo_step2_phase1.py	91	4811	# -*- coding: utf-8 -*-
+lab/english_kb/docs/d2-5-2/01_home_with_story.png	738	215600	�PNG
+lab/english_kb/docs/d2-5-2/02_reading_page.png	638	211100	�PNG
+lab/english_kb/docs/d2-5-2/03_result_page.png	411	129076	�PNG
+lab/english_kb/frontend/app.js	360	13067	"use strict";
+lab/english_kb/frontend/index.html	28	882	<!doctype html>
+lab/english_kb/frontend/styles.css	226	9143	:root {
 lab/english_kb/generate.py	90	4164	"""《三国演义》英语短文生成（第一步测试用的确定性模板版）。
 lab/english_kb/kb.py	709	31550	"""知识底座核心：词汇/语法档案 + 家长审核 + 知识边界检查。
 lab/english_kb/meanings.py	107	7692	# -*- coding: utf-8 -*-
 lab/english_kb/reading.py	408	18906	"""阶段2·阶段2（三国演义英语阅读）D2-1：白名单、属格处理与数据骨架。
 lab/english_kb/reading_config.json	10	217	{
 lab/english_kb/reading_engine.py	652	30757	"""阶段2·阶段2 D2-2：FakeLLM 与完整校验状态机（不接真实 LLM）。
+lab/english_kb/reading_fake_fixture.json	75	4267	{
 lab/english_kb/reading_llm.py	1079	48377	"""D2-4-S1：真实 LLM 接入的 Provider 接口、配置校验、执行上下文与脱敏工具。
 lab/english_kb/reading_llm_config.example.json	13	355	{
 lab/english_kb/reading_pending.py	567	25877	"""阶段2·阶段2 D2-3 S1：pending 词汇基础加载与原子保存。
 lab/english_kb/reading_pending_words.json	4	45	{
 lab/english_kb/reading_progress.json	4	48	{
+lab/english_kb/reading_server.py	577	24626	"""D2-5-2：阅读最小前端本地 HTTP 服务（薄适配层）。
 lab/english_kb/reading_stories.json	4	47	{
 lab/english_kb/samples_step2/practice_log.jsonl	17	11999	{"attempt_id": "c7e2b1ca5806412195465578c0888d2e", "qid": "689ae9ad8a704f52add52
 lab/english_kb/samples_step2/progress.json	1985	55422	{

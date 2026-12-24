@@ -1,0 +1,577 @@
+"""D2-5-2：阅读最小前端本地 HTTP 服务（薄适配层）。
+
+- 只监听 127.0.0.1，不开放局域网；
+- 生成只调用现有 ReadingEngine.generate_story()，不复制/改写知识边界、重写、发布规则；
+- 前端不能直接读取磁盘 JSON，不能接触 API Key 或直接调用 LLM；
+- GET 故事公开视图隐藏 correct_option / evidence / check_report / attempt_records；
+- D2-5-2 只提供即时答题结果（内存幂等缓存），不持久化答题历史（D2-5-3 再做 reading_records.py）。
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import os
+import re
+import sys
+import threading
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+import kb
+import reading
+import reading_engine as eng
+import reading_llm
+import reading_pending
+
+HERE = Path(__file__).resolve().parent
+FRONTEND_DIR = HERE / "frontend"
+DEFAULT_FIXTURE = HERE / "reading_fake_fixture.json"
+DEFAULT_LLM_CONFIG = HERE / "reading_llm_config.json"
+
+MAX_BODY_BYTES = 64 * 1024
+HOST = "127.0.0.1"
+MODE_FAKE = "fake"
+MODE_LIVE = "live"
+
+SCENE_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+STORY_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+ATTEMPT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+VERSION_RE = re.compile(r"^[1-9][0-9]*$")
+
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+}
+ERROR_MESSAGES = {
+    "invalid_scene": "没有这个故事情节，请换一个情节。",
+    "invalid_request": "请求有误，请重新选择情节。",
+    "invalid_answers": "请把三道题都选好再提交。",
+    "invalid_attempt_id": "提交编号无效，请刷新页面后重试。",
+    "attempt_conflict": "这次提交和之前的提交不一致，请重新作答。",
+    "story_not_found": "没有找到这篇故事，请回到首页重新选择。",
+    "llm_not_configured": "AI 生成功能还没有配置好，请联系家长。",
+    "generation_unavailable": "生成服务暂时不可用，本次没有生成故事，请稍后再试。",
+    "generation_rejected": "这次生成没有通过知识边界检查，没有发布故事，请重试或换一个情节。",
+    "payload_too_large": "请求内容过大。",
+    "invalid_json": "请求格式不是合法 JSON。",
+    "not_found": "没有找到这个接口。",
+    "internal_error": "服务暂时出错，本次没有生成故事。",
+}
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, code: str, message_zh: str | None = None):
+        super().__init__(code)
+        self.status = int(status)
+        self.code = code
+        self.message_zh = message_zh or ERROR_MESSAGES.get(code, "请求失败")
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds")
+
+
+def _read_stories(path: Path) -> dict:
+    if not path.exists():
+        return {"schema_version": reading.READING_SCHEMA_VERSION, "stories": {}}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ApiError(500, "internal_error") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("stories"), dict):
+        raise ApiError(500, "internal_error")
+    return data
+
+
+def _story_key(story: dict) -> str:
+    return f"{story.get('story_id')}#v{story.get('version')}"
+
+
+def public_scene_list(glossary: dict) -> list[dict]:
+    out = []
+    for scene_id, scene in glossary.get("scenes", {}).items():
+        characters = [
+            {"canonical": c.get("canonical"), "zh": c.get("zh")}
+            for c in scene.get("characters", [])
+            if isinstance(c, dict)
+        ]
+        places = [
+            {"canonical": p.get("canonical"), "zh": p.get("zh")}
+            for p in scene.get("places", [])
+            if isinstance(p, dict)
+        ]
+        out.append({
+            "scene_id": scene_id,
+            "title_zh": scene.get("title_zh", scene_id),
+            "characters": characters,
+            "places": places,
+        })
+    return out
+
+
+def public_story(story: dict) -> dict:
+    """故事公开视图：隐藏 correct_option / evidence / check_report / attempt_count。"""
+    questions = []
+    for q in story.get("questions", []):
+        if not isinstance(q, dict):
+            continue
+        questions.append({
+            "question_id": q.get("question_id"),
+            "question": q.get("question"),
+            "options": list(q.get("options") or []),
+        })
+    new_words = []
+    for nw in story.get("new_words", []):
+        if isinstance(nw, dict):
+            new_words.append({
+                "word": nw.get("word"),
+                "meaning": nw.get("meaning"),
+                "count": nw.get("count"),
+            })
+    return {
+        "story_id": story.get("story_id"),
+        "version": story.get("version"),
+        "story_key": _story_key(story),
+        "scene_id": story.get("scene_id"),
+        "title": story.get("title"),
+        "text": story.get("text"),
+        "word_count": story.get("word_count"),
+        "new_words": new_words,
+        "questions": questions,
+    }
+
+
+def story_summary(story: dict) -> dict:
+    return {
+        "story_id": story.get("story_id"),
+        "version": story.get("version"),
+        "story_key": _story_key(story),
+        "scene_id": story.get("scene_id"),
+        "title": story.get("title"),
+        "word_count": story.get("word_count"),
+        "created_at": story.get("created_at"),
+    }
+
+
+def latest_stories(data: dict) -> list[dict]:
+    """同一 story_id 按数值 version 取最大版本；再按 created_at 倒序展示。"""
+    latest: dict[str, dict] = {}
+    for story in data.get("stories", {}).values():
+        if not isinstance(story, dict):
+            continue
+        sid = story.get("story_id")
+        ver = story.get("version")
+        if not isinstance(sid, str) or isinstance(ver, bool) or not isinstance(ver, int):
+            continue
+        cur = latest.get(sid)
+        if cur is None or ver > cur["version"]:
+            latest[sid] = story
+    items = sorted(latest.values(), key=lambda s: (str(s.get("created_at") or ""), str(s.get("story_id") or "")), reverse=True)
+    return [story_summary(s) for s in items]
+
+
+def find_story(data: dict, story_id: str, version: str | None) -> dict:
+    matches = []
+    for story in data.get("stories", {}).values():
+        if isinstance(story, dict) and story.get("story_id") == story_id:
+            ver = story.get("version")
+            if not isinstance(ver, bool) and isinstance(ver, int):
+                matches.append(story)
+    if not matches:
+        raise ApiError(404, "story_not_found")
+    if version is None or version == "latest":
+        return max(matches, key=lambda s: s["version"])
+    if not isinstance(version, str) or not VERSION_RE.fullmatch(version):
+        raise ApiError(400, "invalid_request")
+    target = int(version)
+    for story in matches:
+        if story.get("version") == target:
+            return story
+    raise ApiError(404, "story_not_found")
+
+
+def _load_fake_fixture(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ApiError(500, "internal_error") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("scenes"), dict):
+        raise ApiError(500, "internal_error")
+    return data["scenes"]
+
+
+def _classify_failure(records: list[dict]) -> ApiError:
+    config_codes = {
+        "missing_api_key", "llm_disabled", "invalid_config",
+        "config_read_error", "config_parse_error",
+    }
+    for rec in records:
+        for err in rec.get("errors", []) if isinstance(rec, dict) else []:
+            if isinstance(err, dict) and str(err.get("error_code") or "") in config_codes:
+                return ApiError(503, "llm_not_configured")
+    for rec in records:
+        for err in rec.get("errors", []) if isinstance(rec, dict) else []:
+            if isinstance(err, dict) and err.get("kind") in {"llm_transport", "llm_request"}:
+                return ApiError(502, "generation_unavailable")
+    return ApiError(422, "generation_rejected")
+
+
+class ReadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, address, handler, *, data_dir: Path, mode: str,
+                 fixture_path: Path | None = None, llm_config_path: Path | None = None,
+                 frontend_dir: Path | None = None):
+        self.data_dir = Path(data_dir)
+        self.mode = mode
+        self.fixture_path = Path(fixture_path) if fixture_path is not None else DEFAULT_FIXTURE
+        self.llm_config_path = Path(llm_config_path) if llm_config_path is not None else self.data_dir / "reading_llm_config.json"
+        self.frontend_dir = Path(frontend_dir) if frontend_dir is not None else FRONTEND_DIR
+        self.generate_lock = threading.Lock()
+        self.answer_lock = threading.RLock()
+        self.answer_cache: dict[str, dict] = {}
+        super().__init__(address, handler)
+
+
+class ReadingHandler(BaseHTTPRequestHandler):
+    server: ReadingHTTPServer
+
+    def log_message(self, fmt, *args):  # 简洁日志，不记录请求体/头/密钥
+        path = self.path.split("?", 1)[0]
+        sys.stderr.write(f"[reading_server] {self.command} {path} {args[1] if len(args) > 1 else ''}\n")
+
+    # -- helpers ---------------------------------------------------------
+    def _send_bytes(self, status: int, data: bytes, content_type: str, *, cache: str = "no-store"):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", cache)
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _send_json(self, status: int, payload: dict):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self._send_bytes(status, body, "application/json; charset=utf-8")
+
+    def _send_api_error(self, err: ApiError):
+        self._send_json(err.status, {
+            "ok": False,
+            "error": {"code": err.code, "message_zh": err.message_zh},
+        })
+
+    def _read_json_body(self) -> dict:
+        raw_len = self.headers.get("Content-Length")
+        if raw_len is None:
+            raise ApiError(400, "invalid_request")
+        try:
+            length = int(raw_len)
+        except (TypeError, ValueError):
+            raise ApiError(400, "invalid_request")
+        if length < 0 or length > MAX_BODY_BYTES:
+            raise ApiError(413, "payload_too_large")
+        if length == 0:
+            raise ApiError(400, "invalid_json")
+        raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise ApiError(400, "invalid_request")
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ApiError(400, "invalid_json")
+        if not isinstance(data, dict):
+            raise ApiError(400, "invalid_request")
+        return data
+
+    # -- routes ----------------------------------------------------------
+    def do_GET(self):
+        self._dispatch("GET")
+
+    def do_POST(self):
+        self._dispatch("POST")
+
+    def _dispatch(self, method: str):
+        parsed = urlsplit(self.path)
+        path = parsed.path
+        try:
+            if path.startswith("/api/reading"):
+                if method == "GET":
+                    payload = self._handle_api_get(path, parsed.query)
+                elif method == "POST":
+                    payload = self._handle_api_post(path)
+                else:
+                    raise ApiError(405, "invalid_request")
+                self._send_json(200, payload)
+            else:
+                if method != "GET":
+                    raise ApiError(405, "invalid_request")
+                self._serve_static(path)
+        except ApiError as err:
+            if path.startswith("/api/reading"):
+                self._send_api_error(err)
+            else:
+                self._send_bytes(err.status, b"Not Found\n", "text/plain; charset=utf-8")
+        except Exception:
+            # 不向前端/日志泄漏堆栈、密钥或原始模型响应
+            if path.startswith("/api/reading"):
+                self._send_api_error(ApiError(500, "internal_error"))
+            else:
+                self._send_bytes(500, b"Internal Server Error\n", "text/plain; charset=utf-8")
+
+    def _handle_api_get(self, path: str, query: str) -> dict:
+        glossary = reading.load_scene_glossary()
+        if path == "/api/reading/scenes":
+            return {"ok": True, "mode": self.server.mode, "scenes": public_scene_list(glossary)}
+        if path == "/api/reading/stories":
+            data = _read_stories(self.server.data_dir / "reading_stories.json")
+            return {"ok": True, "stories": latest_stories(data)}
+        if path.startswith("/api/reading/stories/"):
+            raw_sid = path[len("/api/reading/stories/"):]
+            if not raw_sid or "/" in raw_sid or "\\" in raw_sid:
+                raise ApiError(400, "invalid_request")
+            story_id = unquote(raw_sid)
+            if not STORY_ID_RE.fullmatch(story_id):
+                raise ApiError(400, "invalid_request")
+            version = None
+            if query:
+                for part in query.split("&"):
+                    if part.startswith("version="):
+                        version = unquote(part[len("version="):])
+                        break
+            data = _read_stories(self.server.data_dir / "reading_stories.json")
+            story = find_story(data, story_id, version)
+            return {"ok": True, "story": public_story(story)}
+        raise ApiError(404, "not_found")
+
+    def _handle_api_post(self, path: str) -> dict:
+        if path == "/api/reading/generate":
+            return self._handle_generate()
+        if path == "/api/reading/answers":
+            return self._handle_answers()
+        raise ApiError(404, "not_found")
+
+    def _handle_generate(self) -> dict:
+        body = self._read_json_body()
+        allowed = {"scene_id", "story_id"}
+        if set(body.keys()) - allowed:
+            raise ApiError(400, "invalid_request")
+        scene_id = body.get("scene_id")
+        if not isinstance(scene_id, str) or not SCENE_ID_RE.fullmatch(scene_id):
+            raise ApiError(400, "invalid_scene")
+        glossary = reading.load_scene_glossary()
+        try:
+            reading.get_scene(glossary, scene_id)
+        except reading.SceneGlossaryError:
+            raise ApiError(400, "invalid_scene")
+        story_id = body.get("story_id")
+        if story_id is not None:
+            if not isinstance(story_id, str) or not STORY_ID_RE.fullmatch(story_id):
+                raise ApiError(400, "invalid_request")
+
+        with self.server.generate_lock:
+            llm = self._build_llm(scene_id)
+            engine = eng.ReadingEngine(kb.KnowledgeBase.from_seed(), glossary, self.server.data_dir, llm)
+            try:
+                pending = reading_pending.PendingWordStore(base_dir=self.server.data_dir)
+                res = engine.generate_story(scene_id, story_id=story_id, pending_store=pending)
+            except reading_llm.LLMConfigError:
+                raise ApiError(503, "llm_not_configured")
+
+        if res.get("ok") and res.get("published") and isinstance(res.get("story"), dict):
+            return {
+                "ok": True,
+                "mode": self.server.mode,
+                "story_key": res.get("story_key"),
+                "attempts": res.get("attempts"),
+                "story": public_story(res["story"]),
+            }
+        records = res.get("attempt_records") if isinstance(res.get("attempt_records"), list) else []
+        raise _classify_failure(records)
+
+    def _build_llm(self, scene_id: str):
+        if self.server.mode == MODE_FAKE:
+            scenes = _load_fake_fixture(self.server.fixture_path)
+            sample = scenes.get(scene_id)
+            if not isinstance(sample, dict):
+                raise ApiError(500, "internal_error")
+            content = json.dumps(sample, ensure_ascii=False)
+            return eng.FakeLLM([content, content, content])
+        if self.server.mode == MODE_LIVE:
+            try:
+                cfg = reading_llm.load_llm_config(self.server.llm_config_path)
+                if not cfg.enabled:
+                    raise reading_llm.LLMConfigError("LLM 接入未启用（enabled=false）", error_code="llm_disabled")
+                reading_llm.resolve_api_key(cfg)  # 密钥只从环境变量读取，不写入实例/响应
+            except reading_llm.LLMConfigError:
+                raise ApiError(503, "llm_not_configured")
+            return reading_llm.OpenAICompatibleProvider(cfg)
+        raise ApiError(500, "internal_error")
+
+    def _handle_answers(self) -> dict:
+        body = self._read_json_body()
+        allowed = {"attempt_id", "story_id", "story_version", "answers", "child_id"}
+        if set(body.keys()) - allowed:
+            raise ApiError(400, "invalid_request")
+        attempt_id = body.get("attempt_id")
+        if not isinstance(attempt_id, str) or not ATTEMPT_ID_RE.fullmatch(attempt_id):
+            raise ApiError(400, "invalid_attempt_id")
+        story_id = body.get("story_id")
+        if not isinstance(story_id, str) or not STORY_ID_RE.fullmatch(story_id):
+            raise ApiError(400, "invalid_request")
+        story_version = body.get("story_version")
+        if isinstance(story_version, bool) or not isinstance(story_version, int) or story_version < 1:
+            raise ApiError(400, "invalid_request")
+        answers = body.get("answers")
+        if not isinstance(answers, list):
+            raise ApiError(400, "invalid_answers")
+
+        data = _read_stories(self.server.data_dir / "reading_stories.json")
+        key = f"{story_id}#v{story_version}"
+        story = data.get("stories", {}).get(key)
+        if not isinstance(story, dict) or story.get("status") != "published":
+            raise ApiError(404, "story_not_found")
+        try:
+            reading.validate_story_structure(story)
+        except Exception:
+            raise ApiError(500, "internal_error")
+        questions = story["questions"]
+        qmap = {q["question_id"]: q for q in questions}
+        if len(answers) != len(questions):
+            raise ApiError(400, "invalid_answers")
+        selected: dict[str, str] = {}
+        for item in answers:
+            if not isinstance(item, dict) or set(item.keys()) != {"question_id", "selected_option"}:
+                raise ApiError(400, "invalid_answers")
+            qid = item.get("question_id")
+            opt = item.get("selected_option")
+            if not isinstance(qid, str) or qid not in qmap or qid in selected:
+                raise ApiError(400, "invalid_answers")
+            if not isinstance(opt, str) or opt not in qmap[qid]["options"]:
+                raise ApiError(400, "invalid_answers")
+            selected[qid] = opt
+        if set(selected.keys()) != set(qmap.keys()):
+            raise ApiError(400, "invalid_answers")
+
+        normalized = [{"question_id": q["question_id"], "selected_option": selected[q["question_id"]]} for q in questions]
+        fingerprint = json.dumps(
+            {"story_id": story_id, "story_version": story_version, "answers": normalized},
+            ensure_ascii=False, sort_keys=True,
+        )
+        with self.server.answer_lock:
+            cached = self.server.answer_cache.get(attempt_id)
+            if cached is not None:
+                if cached["fingerprint"] != fingerprint:
+                    raise ApiError(409, "attempt_conflict")
+                return copy.deepcopy(cached["response"])
+
+            results = []
+            score = 0
+            for q in questions:
+                qid = q["question_id"]
+                choice = selected[qid]
+                correct = q["correct_option"]
+                is_correct = choice == correct
+                if is_correct:
+                    score += 1
+                results.append({
+                    "question_id": qid,
+                    "question": q["question"],
+                    "selected_option": choice,
+                    "correct_option": correct,
+                    "is_correct": is_correct,
+                    "evidence": q["evidence"],
+                })
+            attempt = {
+                "attempt_id": attempt_id,
+                "story_key": key,
+                "story_id": story_id,
+                "story_version": story_version,
+                "scene_id": story.get("scene_id"),
+                "story_title": story.get("title"),
+                "submitted_at": _now_iso(),
+                "score": score,
+                "total": len(questions),
+                "results": results,
+            }
+            response = {"ok": True, "attempt": attempt}
+            self.server.answer_cache[attempt_id] = {"fingerprint": fingerprint, "response": response}
+            return copy.deepcopy(response)
+
+    # -- static ----------------------------------------------------------
+    def _serve_static(self, path: str):
+        if path == "/":
+            rel = "index.html"
+        else:
+            if not path.startswith("/"):
+                raise ApiError(404, "not_found")
+            rel_raw = path[1:]
+            decoded = unquote(rel_raw)
+            if "\\" in decoded or "\x00" in decoded or decoded.startswith("/"):
+                raise ApiError(404, "not_found")
+            parts = decoded.split("/")
+            if any(part in ("", ".", "..") for part in parts):
+                raise ApiError(404, "not_found")
+            rel = decoded
+        root = self.server.frontend_dir.resolve()
+        candidate = (root / rel).resolve()
+        if candidate != root and root not in candidate.parents:
+            raise ApiError(404, "not_found")
+        if not candidate.is_file():
+            raise ApiError(404, "not_found")
+        ctype = CONTENT_TYPES.get(candidate.suffix.lower(), "application/octet-stream")
+        cache = "no-cache" if ctype.startswith(("text/", "application/javascript")) else "no-store"
+        self._send_bytes(200, candidate.read_bytes(), ctype, cache=cache)
+
+
+def create_server(data_dir: str | Path, *, mode: str | None = None, fixture_path: str | Path | None = None,
+                  llm_config_path: str | Path | None = None, frontend_dir: str | Path | None = None,
+                  port: int = 0) -> ReadingHTTPServer:
+    mode = (mode or os.environ.get("READING_LLM_MODE") or MODE_FAKE).strip().lower()
+    if mode not in (MODE_FAKE, MODE_LIVE):
+        raise ValueError("READING_LLM_MODE 只能是 fake 或 live")
+    return ReadingHTTPServer(
+        (HOST, port), ReadingHandler,
+        data_dir=Path(data_dir), mode=mode,
+        fixture_path=Path(fixture_path) if fixture_path is not None else DEFAULT_FIXTURE,
+        llm_config_path=Path(llm_config_path) if llm_config_path is not None else None,
+        frontend_dir=Path(frontend_dir) if frontend_dir is not None else FRONTEND_DIR,
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="D2-5-2 阅读最小前端本地服务（只监听 127.0.0.1）")
+    parser.add_argument("--port", type=int, default=8123)
+    parser.add_argument("--data-dir", default=str(HERE))
+    parser.add_argument("--mode", default=None, help="fake（默认）或 live；也可用环境变量 READING_LLM_MODE")
+    parser.add_argument("--fixture", default=str(DEFAULT_FIXTURE))
+    parser.add_argument("--config", default=None, help="live 模式配置文件；默认 <data-dir>/reading_llm_config.json")
+    args = parser.parse_args()
+    try:
+        server = create_server(
+            args.data_dir, mode=args.mode, fixture_path=args.fixture,
+            llm_config_path=args.config, port=args.port,
+        )
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(f"阅读前端已启动：http://{HOST}:{server.server_address[1]} （模式：{server.mode}，仅本机访问）")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
