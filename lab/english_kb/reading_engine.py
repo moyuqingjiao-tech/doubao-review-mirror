@@ -415,10 +415,19 @@ class ReadingEngine:
         self.stories_path = self.base_dir / "reading_stories.json"
         self.failed_path = self.base_dir / "failed_attempts.jsonl"
 
+    def _effective_max_attempts(self) -> int:
+        """最大轮次（初稿+最多两次重写）是代码级不变量：只允许配置为 1~3 的整数。"""
+        raw = self.config.get("max_attempts", 3)
+        if isinstance(raw, bool) or not isinstance(raw, int) or not (1 <= raw <= 3):
+            raise reading.ReadingDataError(
+                f"reading_config.max_attempts 必须是 1~3 的整数，实际为 {raw!r}"
+            )
+        return raw
+
     def generate_story(self, scene_id: str, story_id: str | None = None) -> dict:
         reading.get_scene(self.glossary, scene_id)  # 校验 scene_id
+        max_attempts = self._effective_max_attempts()
         story_id = story_id or f"story_{scene_id}"
-        max_attempts = int(self.config.get("max_attempts", 3))
         attempt_records: list[dict] = []
         previous_errors: list[dict] = []
         previous_draft: dict | None = None

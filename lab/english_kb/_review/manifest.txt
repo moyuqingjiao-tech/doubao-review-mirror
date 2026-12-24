@@ -6,7 +6,7 @@
 lab/english_kb/.gitignore	3	25	out/
 lab/english_kb/README.md	123	7926	# 第一步：知识底座（English KB MVP）
 lab/english_kb/acceptance_d2_1.py	336	14922	"""阶段2·阶段2 D2-1 实跑验收：白名单、属格处理、数据骨架与阶段1隔离。"""
-lab/english_kb/acceptance_d2_2.py	325	14640	"""阶段2·阶段2 D2-2 实跑验收：FakeLLM + 完整校验状态机（不接真实 LLM）。"""
+lab/english_kb/acceptance_d2_2.py	357	16555	"""阶段2·阶段2 D2-2 实跑验收：FakeLLM + 完整校验状态机（不接真实 LLM）。"""
 lab/english_kb/acceptance_step1.py	277	11422	"""第一步验收测验：逐条执行 GPT 与 Gemini 布置的 12 项黑盒任务并打印实际结果。
 lab/english_kb/acceptance_step2_phase1.py	630	34124	# -*- coding: utf-8 -*-
 lab/english_kb/demo.py	104	4226	"""第一步（知识底座）演示脚本。
@@ -16,7 +16,7 @@ lab/english_kb/kb.py	709	31550	"""知识底座核心：词汇/语法档案 + 家
 lab/english_kb/meanings.py	107	7692	# -*- coding: utf-8 -*-
 lab/english_kb/reading.py	333	15109	"""阶段2·阶段2（三国演义英语阅读）D2-1：白名单、属格处理与数据骨架。
 lab/english_kb/reading_config.json	10	217	{
-lab/english_kb/reading_engine.py	520	24074	"""阶段2·阶段2 D2-2：FakeLLM 与完整校验状态机（不接真实 LLM）。
+lab/english_kb/reading_engine.py	529	24531	"""阶段2·阶段2 D2-2：FakeLLM 与完整校验状态机（不接真实 LLM）。
 lab/english_kb/reading_pending_words.json	4	45	{
 lab/english_kb/reading_progress.json	4	48	{
 lab/english_kb/reading_stories.json	4	47	{

@@ -288,6 +288,37 @@ def t13_grammar_flags_and_sentence_evidence_in_prompt():
     return "正文语法超纲（went/general past）：被 grammar_flags 拒；重写 prompt 带 past_simple + went + 原句"
 
 
+def t14_max_attempts_config_capped():
+    # 0 / 负数 / >3 / 非整数：明确拒绝，不能执行也不能突破 3 轮
+    for bad in (0, -1, -5, 4, 5, "3", True, None):
+        with tempfile.TemporaryDirectory() as d:
+            llm = eng.FakeLLM([GOOD, GOOD, GOOD, GOOD, GOOD])
+            engine = eng.ReadingEngine(_fresh_kb(), _glossary(), d, llm, config={"max_attempts": bad})
+            try:
+                engine.generate_story(SCENE, story_id="story_test")
+                raise AssertionError(f"max_attempts={bad!r} 未被拒绝")
+            except reading.ReadingDataError:
+                pass
+            assert llm.calls == [], f"非法配置 {bad!r} 仍调用了 LLM"
+            assert _read_stories(d)["stories"] == {}
+            assert _failed_lines(d) == []
+    # 3：允许完整三轮（三次全失败也只调 3 次 LLM）
+    with tempfile.TemporaryDirectory() as d:
+        bad_resp = _with_story(BAD_EMPEROR_STORY)
+        llm = eng.FakeLLM([bad_resp, bad_resp, bad_resp, bad_resp])
+        engine = eng.ReadingEngine(_fresh_kb(), _glossary(), d, llm, config={"max_attempts": 3})
+        res = engine.generate_story(SCENE, story_id="story_test")
+        assert res["attempts"] == 3 and len(llm.calls) == 3 and not res["published"]
+    # 减少重试次数是允许的：配置 1 / 2 仍有效
+    with tempfile.TemporaryDirectory() as d:
+        bad_resp = _with_story(BAD_EMPEROR_STORY)
+        llm = eng.FakeLLM([bad_resp, GOOD, GOOD])
+        engine = eng.ReadingEngine(_fresh_kb(), _glossary(), d, llm, config={"max_attempts": 2})
+        res = engine.generate_story(SCENE, story_id="story_test")
+        assert res["attempts"] == 2 and len(llm.calls) == 2 and res["published"]
+    return "max_attempts=0/负数/4/5/非整数被明确拒绝且不调 LLM；3 最多三轮；1/2 可减少重试"
+
+
 TESTS = [
     ("D2-2-01 初稿直接通过发布", t01_initial_pass_published),
     ("D2-2-02 初稿失败第一次重写通过", t02_first_rewrite_passes),
@@ -302,6 +333,7 @@ TESTS = [
     ("D2-2-11 已发布版本不原地覆盖", t11_story_version_immutable),
     ("D2-2-12 阶段1文件隔离哈希零变化", t12_stage1_isolation_hashes),
     ("D2-2-13 语法超纲与重写原句证据", t13_grammar_flags_and_sentence_evidence_in_prompt),
+    ("D2-2-14 max_attempts代码级上限1~3", t14_max_attempts_config_capped),
 ]
 
 
