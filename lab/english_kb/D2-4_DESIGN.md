@@ -66,9 +66,11 @@ class GenerationContext:
   1. 使用标准库 `socket` / `ssl` / `selectors`（或 `select.select`）实现受控 HTTP/HTTPS 读取：连接、TLS 握手、发送请求、读取状态行/响应头/响应体全部设为非阻塞，每轮 `select` 超时取 `min(remaining, 0.05s)` 这类小切片，**每轮循环开始都重新计算 `remaining = deadline_monotonic - time.monotonic()`**；`remaining <= 0` 立即关闭 socket/响应并抛 `LLMTransportError(error_code=deadline_exceeded)`。
   2. 非阻塞 `recv()` 只取当前已到达的字节后立即返回，不等待凑满 64KB 或 Content-Length；因此即使服务器持续每 0.1s 发一小块、每块间隔都远小于 socket timeout，循环也能在 deadline 到达时精确中断。
   3. 最小 HTTP/1.1 响应解析支持 HTTP(S)、状态行、响应头、Content-Length 和 chunked transfer encoding（按到达增量解码）；响应体按已读取字节累计，超过 1MB（含 chunked 解码后）立即关闭连接并抛 `LLMResponseFormatError(error_code=response_too_large)`；此分类优先于 deadline（若超限时 deadline 仍充足，不得标成 deadline_exceeded）。
-  4. DNS 解析前同样检查 deadline；解析通过 `socket.getaddrinfo` 完成，解析后立即重新检查 remaining，若已到期则不再建连、抛 deadline_exceeded（DNS 本身若阻塞超过 deadline，返回后的检查确保不会继续使用已过期预算）。
-  5. 所有路径（deadline、1MB、TLS 错误、解析错误、正常结束）都在 `finally` 中关闭 socket/响应/selector；TLS 握手与 `send` 也使用非阻塞轮询，不依赖 `settimeout` 动态修改（若实现中仍调用 `settimeout`，其失败按无法保证 deadline 处理，立即关闭并抛 deadline_exceeded，不得静默继续）。
-  6. 单次 `timeout_seconds` 作为单轮无进展/连接阶段的上限：非阻塞循环中若连续 `timeout_seconds` 无任何可读/可写进展则按传输超时处理；但无论如何总耗时不得超过 `total_timeout_seconds` deadline。
+  4. **DNS 解析不阻塞主流程 deadline**：不在主线程直接调用可能长时间挂起的 `socket.getaddrinfo`；在独立 daemon 线程中执行解析，主线程 `join(timeout=max(0.01, remaining))`；若超时或解析后 `remaining <= 0`，立即放弃该结果、不建连，抛 `LLMTransportError(error_code=deadline_exceeded)`；被放弃的 daemon DNS 线程即使稍后返回其结果也不得再被使用（不阻塞进程退出）。解析成功后立即重新计算 remaining，已过期则不再 socket 连接。
+  5. **TLS 非阻塞握手/重协商**：使用 `SSLContext.wrap_socket(..., do_handshake_on_connect=False)`；在非阻塞循环中调用 `do_handshake()`，捕获 `SSLWantReadError` 注册 `EVENT_READ`、捕获 `SSLWantWriteError` 注册 `EVENT_WRITE` 到 selector；`recv`/`send` 期间若 TLS 触发 `SSLWantReadError`/`SSLWantWriteError`（含重协商），同样按异常方向切换 selector 事件并继续循环；严禁无 remaining 校验地自旋或方向错配导致死等。每轮循环都重新检查 remaining，`remaining <= 0` 立即关闭 socket/selector 并抛 deadline_exceeded。所有路径（deadline、1MB、TLS 错误、解析错误、正常结束）在 `finally` 中关闭 socket/SSL/response/selector；不依赖 `settimeout` 动态修改（若实现中仍调用 `settimeout`，其失败按无法保证 deadline 处理，立即关闭并抛 deadline_exceeded，不得静默继续）。
+  6. **无进展超时与总墙钟解耦**：单独维护 `last_progress_monotonic`，仅在连接完成、字节成功发出或有效字节读入时刷新；任何连续 `timeout_seconds` 毫秒级等待无进展按传输超时处理（`LLMTransportError`），但总耗时无论如何不得超过 `total_timeout_seconds` deadline；二者分别判定，不能用进展刷新总 deadline。
+  7. **chunked 增量解码与 1MB 累计时机**：分别维护 `raw_bytes_read` 与 `decoded_bytes_read`；每解码出一个 chunk 的字节就立即累计 `decoded_bytes_read` 并检查是否 >1MB，**不等整块/整包拼完再判**；同时校验 chunk-size 行长度上限（如 64 字节）、十六进制 size 合法性、严格 CRLF 帧边界、chunk 终止 `0\r\n\r\n`；畸形 chunk（非法 size、超长 size 行、缺 CRLF、提前 EOF）立即关闭连接并抛 `LLMResponseFormatError`；`decoded_bytes_read > 1MB` 时优先抛 `LLMResponseFormatError(error_code=response_too_large)` 并关闭连接，不得被随后的 deadline 检查覆盖为 `deadline_exceeded`；1MB 分类优先于 deadline（若超限时 deadline 仍充足）。
+  8. 最小 HTTP/1.1 响应解析支持 HTTP(S)、状态行、响应头、Content-Length 和 chunked transfer encoding（按到达增量解码）；不使用流式 LLM 输出，只读取完整 JSON 响应体（仍受上述硬上限约束）。
 - **退避等待约束**：等待前检查剩余时间，实际等待 `min(backoff, remaining)`；若 `remaining <= 0` 或退避后已无剩余时间，立即终止，不发下一次请求、不进下一内容轮。
 - **终止语义**：到达总 deadline 或请求预算耗尽即 `LLMTransportError`（结构化 `error_code`：`deadline_exceeded` / `request_budget_exhausted`），按第 5/8 节写带 `failure_id` 的失败日志（若可），不进入下一内容轮重写、不发布故事；若前面轮次已有有效超纲词证据，只收集这些既有证据。
 - **任务隔离**：`ContextVar` 的值按线程/异步任务隔离且每次 `generate_story` 重新 `set(token)` + `finally reset(token)`，不同 `generate_story` 调用（即使同一进程顺序或并发执行）不共享 deadline、不共享计数器。
@@ -169,7 +171,7 @@ class GenerationContext:
 ### 7.3 超时与资源保护
 
 - 每次 HTTP 请求在连接/发送/读响应各阶段都以非阻塞轮询 + `min(remaining, 小切片)` 实现绝对 deadline 中断，见 2.3 节；普通 socket timeout 不能单独保证总墙钟上限，不采用阻塞 `urlopen` 读取响应体；
-- 响应体 1 MB 上限在**非阻塞增量读取阶段按字节硬截断**（逐块取已到达字节、每轮检查剩余 deadline；读满 1MB 仍有后续即中止并抛 `LLMResponseFormatError(error_code=response_too_large)`，不把整包先读进内存；deadline 到达抛 `LLMTransportError(deadline_exceeded)`）；所有异常路径在 `finally` 关闭 socket/response/selector；
+- 响应体 1 MB 上限在**非阻塞增量读取阶段按字节硬截断**（逐块取已到达字节、每轮检查剩余 deadline；chunked 按解码后字节立即累计并检查上限；读满 1MB 仍有后续即中止并抛 `LLMResponseFormatError(error_code=response_too_large)`，不把整包先读进内存；deadline 到达抛 `LLMTransportError(deadline_exceeded)`）；DNS 在 daemon 线程中按 remaining join，TLS 握手/重协商按 SSLWantRead/Write 切换 selector 事件，详见 2.3 节；所有异常路径在 `finally` 关闭 socket/response/selector；
 - 不使用流式输出（第一版简化实现，降低部分输出与失败恢复复杂度）。
 
 ## 8. 成本控制与请求日志
@@ -205,7 +207,8 @@ class GenerationContext:
 14. **请求预算生命周期与任务隔离**：验证一次 `generate_story()` 跨初稿+重写+429/5xx 重试累计请求数不超过 9；预算耗尽不再发请求、不进下一内容轮；连续两次调用各自获得独立预算、互不串用，`ContextVar` 在 `finally` 复位；直接调用 Provider 不污染引擎上下文；
 15. **FakeLLM 兼容**：`FakeLLM(responses)` 两参数调用方式与 D2-2 全部 14 项测试保持不变，D2-4 不要求 FakeLLM 读取 deadline/上下文；
 15a. **并发/重入与失败兜底**：多线程并发调用验证 `check_and_consume_budget` 不超发、每任务独立预算；嵌套 `generation_context` 使用独立 token 互不误复位；mock 极端不支持非阻塞读取/模拟 `settimeout` 失败时立即关闭连接抛 `deadline_exceeded` 而不是继续挂起；读流中途触发 1MB 且 remaining 充足时断言 `response_too_large` 而非 `deadline_exceeded`；
-15b. **慢速持续发送严格墙钟测试**：mock 服务器每隔远小于 `timeout_seconds` 的间隔发送一小块响应数据（例如每 0.1s 发 10 字节），持续总时长远超 `total_timeout_seconds`；断言客户端在总 deadline 到达后立即中止（允许的调度误差内）、关闭连接、不等待完整响应、不发布故事、不进入下一内容轮，`failure_id` 写入失败日志且错误分类为 `deadline_exceeded`；同时验证 deadline 到达前已收到部分数据但未集齐 1MB 的慢速流不会被误判 `response_too_large`；
+15b. **慢速持续发送严格墙钟测试**：mock 服务器每隔远小于 `timeout_seconds` 的间隔发送一小块响应数据（例如每 0.1s 发 10 字节），持续总时长远超 `total_timeout_seconds`；断言客户端在总 deadline 到达后立即中止（实际结束时间 <= total_timeout_seconds + 0.5s 调度容差）、关闭连接、不等待完整响应、不发布故事、不进入下一内容轮，`failure_id` 写入失败日志且错误分类为 `deadline_exceeded`；同时验证 deadline 到达前已收到部分数据但未集齐 1MB 的慢速流不会被误判 `response_too_large`；
+15c. **DNS/TLS/chunked 边界**：mock 挂起 DNS 时验证按 remaining 放弃并抛 deadline_exceeded；mock TLS 握手阶段分别触发 SSLWantRead/SSLWantWrite 验证 selector 方向切换且不死等；mock chunked 畸形流（非法大小、超长 size 行、缺 CRLF、提前 EOF）验证 `LLMResponseFormatError`；mock 慢速 chunked 增量解码超过 1MB 时立即抛 `response_too_large` 且不被 deadline 覆盖；
 16. 完整回归：D2-1 17/17、D2-2 14/14、D2-3 17/17、S1–S3、阶段2阶段1 19/19、阶段1 12/12、test_kb 30 OK。
 
 ### 9.2 真实模型人工抽样验收（由用户在本地提供密钥后执行）
@@ -294,3 +297,12 @@ GPT 对 SHA `70c7b185315ed160cd0390b98e17fff2347cc164` 复审：主体通过，�
 2. 第 2.3/7.3 节改为标准库非阻塞 `socket`/`ssl`/`selectors` 轮询 + 绝对 deadline：连接、TLS 握手、发送、读状态行/响应头/响应体全程非阻塞，每轮 `select` 超时取 `min(remaining, 小切片)` 并重算 `monotonic`，`remaining<=0` 立即关闭 socket/响应并抛 `LLMTransportError(deadline_exceeded)`；非阻塞 `recv()` 只取当前到达字节立即返回，不等待凑满 64KB/Content-Length；最小 HTTP/1.1 响应解析支持 Content-Length 与 chunked；1MB 硬截断/`response_too_large` 分类优先于 deadline；DNS 解析前后检查 deadline；所有路径 `finally` 关闭 socket/response/selector；连接或读取连续 `timeout_seconds` 无进展按传输超时处理，但总耗时始终不超过 deadline；
 3. 第 9.1 节新增 15b：mock 服务器每 0.1s 发 10 字节、间隔远小于 `timeout_seconds`、总时长超过 `total_timeout_seconds`，断言总 deadline 到达即中止、关闭连接、不发布、不进下一内容轮、失败日志带 `failure_id` 且错误分类 `deadline_exceeded`；部分数据未满 1MB 不误判 `response_too_large`；
 4. 保留：1MB 截断分类、FakeLLM 兼容、GenerationContext、9 次预算、ContextVar token、锁内原子扣减及其余设计不变。
+
+## 17. Gemini 慢速流专项复核与落实（2026-12-24）
+
+Gemini 对 SHA `1c05390534273bb2c9a10af95fbd48aaa02dd89d` 的专项复核：有条件通过，认为非阻塞 socket/ssl/selectors + min(remaining, 0.05s) 轮询明显优于普通 socket timeout，但需补 2 项阻断细节，已全部写入 2.3、7.3、9.1：
+
+1. **封堵 DNS 与 SSL 握手/重协商盲区**：DNS 改为独立 daemon 线程执行 + 主线程按 remaining `join`，超时/过期立即放弃（不建连、抛 deadline_exceeded），返回结果作废；TLS 用 `do_handshake_on_connect=False` 非阻塞握手，`SSLWantReadError`/`SSLWantWriteError` 分别注册 `EVENT_READ`/`EVENT_WRITE`，recv/send 期间重协商同样按异常方向切换 selector，每轮检查 remaining，禁止无校验自旋或方向错配。（注：Gemini 建议文字里的 `do_handshake_through_buf=False` 并非 Python 标准参数名，实现按标准库 `do_handshake_on_connect=False` + 显式 `do_handshake()` 执行。）
+2. **chunked 增量边界与 1MB 累计时机**：独立 `raw_bytes_read`/`decoded_bytes_read`，每解码出 chunk 字节立即累计并检查 >1MB，不等整包拼完；校验 chunk-size 行长度上限、十六进制合法性、CRLF 帧边界、终止块、提前 EOF；畸形流抛 `LLMResponseFormatError`；超 1MB 优先抛 `response_too_large` 并关闭连接，不被随后 deadline 覆盖。
+
+非阻断建议也纳入：`last_progress_monotonic` 与 `deadline_monotonic` 双线判定（无进展 `timeout_seconds` 与总 deadline 解耦）；15b 断言实际耗时 <= total_timeout_seconds + 0.5s 调度容差；新增 15c 覆盖 DNS 挂起、TLS 握手 WantRead/WantWrite、畸形 chunked、慢速 chunked 超 1MB。提交新固定 SHA 后交 GPT 确认 D2-4 设计正式冻结。
