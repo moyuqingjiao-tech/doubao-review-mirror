@@ -9,11 +9,15 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+import errno
 import json
 import math
 import os
 from pathlib import Path
 import re
+import selectors
+import socket
+import ssl
 import threading
 import time
 from typing import Any, Mapping, Protocol, runtime_checkable
@@ -424,3 +428,635 @@ def generation_context(ctx: GenerationContext):
         yield ctx
     finally:
         _CURRENT_GENERATION_CONTEXT.reset(token)
+
+
+# ---------------------------------------------------------------------------
+# D2-4-S2：OpenAI 兼容非阻塞 HTTP/HTTPS Provider
+# ---------------------------------------------------------------------------
+
+MAX_RESPONSE_BYTES = 1024 * 1024
+MAX_HEADER_BYTES = 64 * 1024
+MAX_CHUNK_LINE_BYTES = 64
+_READ_CHUNK = 64 * 1024
+
+
+def _redact_error_text(text: Any, secret: str | None = None) -> str:
+    return redact_text(text, secret=secret)
+
+
+def _check_control_free_secret(secret: str) -> None:
+    if not isinstance(secret, str) or not secret:
+        raise LLMConfigError("API 密钥为空", error_code="invalid_api_key")
+    if any(ord(ch) < 33 or ord(ch) > 126 for ch in secret):
+        raise LLMConfigError("API 密钥包含非法空白/控制或非 ASCII 字符", error_code="invalid_api_key")
+
+
+class _ChunkedDecoder:
+    """HTTP/1.1 chunked 增量解码器：严格帧边界 + 解码后 1MB 立即上限。"""
+
+    def __init__(self, max_bytes: int = MAX_RESPONSE_BYTES) -> None:
+        self.max_bytes = max_bytes
+        self.buf = bytearray()
+        self.state = "size"
+        self.chunk_remaining = 0
+        self.decoded_total = 0
+        self.done = False
+
+    def _format_error(self, message: str = "chunked 响应格式非法") -> LLMResponseFormatError:
+        return LLMResponseFormatError(message, error_code="invalid_chunked_response")
+
+    def feed(self, data: bytes) -> bytes:
+        if data:
+            self.buf.extend(data)
+        out = bytearray()
+        while True:
+            if self.state == "done":
+                break
+            if self.state == "size":
+                pos = self.buf.find(b"\r\n")
+                if pos < 0:
+                    if len(self.buf) > MAX_CHUNK_LINE_BYTES:
+                        raise self._format_error("chunk size 行过长")
+                    break
+                if pos > MAX_CHUNK_LINE_BYTES or pos == 0:
+                    raise self._format_error("chunk size 行为空或过长")
+                line = bytes(self.buf[:pos])
+                del self.buf[:pos + 2]
+                token = line.split(b";", 1)[0].strip()
+                if not token or any(c not in b"0123456789abcdefABCDEF" for c in token):
+                    raise self._format_error("chunk size 不是合法十六进制")
+                try:
+                    size = int(token, 16)
+                except ValueError:
+                    raise self._format_error("chunk size 无法解析") from None
+                if size < 0:
+                    raise self._format_error("chunk size 为负")
+                if size == 0:
+                    self.state = "trailers"
+                else:
+                    if self.decoded_total + size > self.max_bytes:
+                        raise LLMResponseFormatError(
+                            "LLM 响应解码后超过 1MB 上限",
+                            error_code="response_too_large",
+                        )
+                    self.chunk_remaining = size
+                    self.state = "data"
+            elif self.state == "data":
+                take = min(self.chunk_remaining, len(self.buf))
+                if take == 0:
+                    break
+                chunk = bytes(self.buf[:take])
+                del self.buf[:take]
+                self.decoded_total += take
+                if self.decoded_total > self.max_bytes:
+                    raise LLMResponseFormatError(
+                        "LLM 响应解码后超过 1MB 上限",
+                        error_code="response_too_large",
+                    )
+                out.extend(chunk)
+                self.chunk_remaining -= take
+                if self.chunk_remaining == 0:
+                    self.state = "data_crlf"
+            elif self.state == "data_crlf":
+                if len(self.buf) < 2:
+                    break
+                if bytes(self.buf[:2]) != b"\r\n":
+                    raise self._format_error("chunk 数据后缺少 CRLF")
+                del self.buf[:2]
+                self.state = "size"
+            elif self.state == "trailers":
+                pos = self.buf.find(b"\r\n")
+                if pos < 0:
+                    if len(self.buf) > 128:
+                        raise self._format_error("chunked trailer 行过长")
+                    break
+                line = bytes(self.buf[:pos])
+                del self.buf[:pos + 2]
+                if len(line) > 128:
+                    raise self._format_error("chunked trailer 行过长")
+                if line == b"":
+                    self.state = "done"
+                    self.done = True
+                    break
+                # 简化：只校验 trailer 是可见 ASCII 且含冒号形态，不读取其语义
+                try:
+                    text = line.decode("ascii")
+                except UnicodeDecodeError:
+                    raise self._format_error("chunked trailer 非 ASCII") from None
+                if ":" not in text or any(ord(c) < 32 and c != "\t" for c in text):
+                    raise self._format_error("chunked trailer 格式非法")
+            else:
+                raise self._format_error()
+        return bytes(out)
+
+
+class OpenAICompatibleProvider:
+    """OpenAI 兼容 Chat Completions Provider（标准库非阻塞 HTTP/HTTPS 实现）。
+
+    - 默认使用严格 TLS 校验；
+    - 不提供 tools/functions/tool_choice；
+    - 密钥只在 generate() 内从环境变量读取为局部变量，不写入实例/repr/异常/日志；
+    - deadline 与请求预算来自当前 GenerationContext；若直接调用则创建一次性局部上下文。
+    """
+
+    def __init__(
+        self,
+        config: LLMConfig,
+        *,
+        environ: Mapping[str, str] | None = None,
+        sleep_fn: Any = None,
+    ) -> None:
+        if not isinstance(config, LLMConfig):
+            raise LLMConfigError("OpenAICompatibleProvider 需要 LLMConfig", error_code="invalid_config")
+        self.config = config
+        # 测试可注入 environ；只保留本配置所需变量名对应的值，避免把整份环境带进实例。
+        self._environ = None if environ is None else {config.api_key_env: environ.get(config.api_key_env)}
+        self._sleep_fn = time.sleep if sleep_fn is None else sleep_fn
+
+    def __repr__(self) -> str:
+        return f"OpenAICompatibleProvider(config={self.config!r})"
+
+    # -- public API ---------------------------------------------------------
+
+    def generate(self, prompt: str, attempt: int) -> str:
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise LLMRequestError("prompt 必须是非空字符串", error_code="invalid_prompt")
+        if isinstance(attempt, bool) or not isinstance(attempt, int) or attempt < 0:
+            raise LLMRequestError("attempt 必须是非负整数", error_code="invalid_attempt")
+        if not self.config.enabled:
+            raise LLMConfigError("LLM 接入未启用（enabled=false）", error_code="llm_disabled")
+
+        api_key = resolve_api_key(self.config, self._environ)
+        _check_control_free_secret(api_key)
+
+        ctx = get_generation_context()
+        if ctx is None:
+            local = create_generation_context_for_config(self.config, max_attempts=1)
+            with generation_context(local):
+                ctx = local
+                return self._generate_with_retry(prompt, attempt, api_key, ctx)
+        return self._generate_with_retry(prompt, attempt, api_key, ctx)
+
+    # -- request orchestration ---------------------------------------------
+
+    def _build_payload(self, prompt: str, attempt: int) -> bytes:
+        cfg = self.config
+        payload = {
+            "model": cfg.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": cfg.temperature,
+            "max_tokens": cfg.max_output_tokens,
+            "stream": False,
+        }
+        # 明确禁止工具/函数调用字段
+        return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+    def _generate_with_retry(self, prompt: str, attempt: int, api_key: str, ctx: GenerationContext) -> str:
+        payload = self._build_payload(prompt, attempt)
+        max_retries = self.config.max_transport_retries
+        last_exc: LLMTransportError | None = None
+
+        for transport_try in range(max_retries + 1):
+            try:
+                raw = self._request_once(payload, api_key, ctx)
+                return self._extract_content(raw, api_key)
+            except LLMTransportError as exc:
+                last_exc = exc
+                if exc.error_code in {"deadline_exceeded", "request_budget_exhausted"}:
+                    raise
+                if transport_try >= max_retries:
+                    raise
+                remaining = ctx.remaining()
+                if remaining <= 0:
+                    raise LLMTransportError(
+                        "本次生成的墙钟截止时间已到",
+                        error_code="deadline_exceeded",
+                    ) from None
+                backoff = min(0.5 * (2 ** transport_try), remaining)
+                if backoff < 0:
+                    backoff = 0.0
+                if backoff > 0:
+                    self._sleep_fn(backoff)
+                if ctx.remaining() <= 0:
+                    raise LLMTransportError(
+                        "本次生成的墙钟截止时间已到",
+                        error_code="deadline_exceeded",
+                    ) from None
+            except LLMRequestError:
+                raise
+        if last_exc is not None:
+            raise last_exc
+        raise LLMTransportError("LLM 请求失败", error_code="transport_error")
+
+    # -- single HTTP/HTTPS attempt -----------------------------------------
+
+    def _request_once(self, payload: bytes, api_key: str, ctx: GenerationContext) -> bytes:
+        cfg = self.config
+        parts = urlsplit(cfg.api_url)
+        host = (parts.hostname or "").lower()
+        if not host:
+            raise LLMConfigError("api_url 缺少主机名", error_code="invalid_config")
+        scheme = parts.scheme.lower()
+        default_port = 443 if scheme == "https" else 80
+        try:
+            port = parts.port or default_port
+        except ValueError:
+            raise LLMConfigError("api_url 端口不合法", error_code="invalid_config") from None
+
+        # 预算与 deadline 在 DNS/建连前检查
+        rem = ctx.check_and_consume_budget()
+        if rem <= 0:
+            raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded")
+
+        path = parts.path or "/"
+        if parts.query:
+            path += "?" + parts.query
+        host_header = host if parts.port is None or port == default_port else f"{host}:{port}"
+        if ":" in host and not host.startswith("["):
+            host_header = f"[{host}]" if parts.port is None or port == default_port else f"[{host}]:{port}"
+        request_head = (
+            f"POST {path} HTTP/1.1\r\n"
+            f"Host: {host_header}\r\n"
+            f"Authorization: Bearer {api_key}\r\n"
+            f"Content-Type: application/json\r\n"
+            f"Accept: application/json\r\n"
+            f"Content-Length: {len(payload)}\r\n"
+            f"Connection: close\r\n"
+            f"\r\n"
+        ).encode("ascii")
+        request_bytes = request_head + payload
+
+        addr = self._resolve_host(host, port, ctx)
+        sock: socket.socket | None = None
+        raw_sock: socket.socket | None = None
+        try:
+            family, socktype, proto, _canon, sockaddr = addr
+            raw_sock = socket.socket(family, socktype, proto)
+            raw_sock.setblocking(False)
+            sock = raw_sock
+            last_progress = time.monotonic()
+            self._connect_socket(sock, sockaddr, ctx, last_progress)
+
+            if scheme == "https":
+                tls_ctx = ssl.create_default_context()
+                try:
+                    tls_sock = tls_ctx.wrap_socket(
+                        raw_sock,
+                        server_hostname=host,
+                        do_handshake_on_connect=False,
+                    )
+                except (ssl.SSLError, OSError) as exc:
+                    raise LLMTransportError(
+                        f"TLS 握手失败：{type(exc).__name__}",
+                        error_code="tls_error",
+                        secret=api_key,
+                    ) from None
+                sock = tls_sock
+                tls_sock.setblocking(False)
+                last_progress = self._tls_handshake(tls_sock, ctx, last_progress, api_key)
+
+            last_progress = self._send_all(sock, request_bytes, ctx, last_progress, api_key)
+            raw_body = self._recv_http_response(sock, ctx, last_progress, api_key)
+            return raw_body
+        except (LLMConfigError, LLMTransportError, LLMRequestError, LLMResponseFormatError):
+            raise
+        except (socket.timeout, TimeoutError):
+            raise LLMTransportError("请求超时", error_code="request_timeout", secret=api_key) from None
+        except (ssl.SSLError, OSError) as exc:
+            raise LLMTransportError(
+                f"网络请求失败：{type(exc).__name__}",
+                error_code="network_error",
+                secret=api_key,
+            ) from None
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+            if raw_sock is not None and raw_sock is not sock:
+                try:
+                    raw_sock.close()
+                except Exception:
+                    pass
+
+    # -- DNS / socket / TLS / IO helpers ------------------------------------
+
+    def _resolve_host(self, host: str, port: int, ctx: GenerationContext):
+        box: dict[str, Any] = {}
+        done = threading.Event()
+
+        def runner() -> None:
+            try:
+                box["result"] = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            except Exception as exc:  # noqa: BLE001
+                box["error"] = exc
+            finally:
+                done.set()
+
+        thread = threading.Thread(target=runner, name="reading-llm-dns", daemon=True)
+        remaining = ctx.remaining()
+        if remaining <= 0:
+            raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded")
+        thread.start()
+        thread.join(timeout=max(0.0, remaining))
+        if thread.is_alive():
+            raise LLMTransportError("DNS 解析超过截止时间", error_code="deadline_exceeded")
+        if ctx.remaining() <= 0:
+            raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded")
+        if "error" in box:
+            raise LLMTransportError(
+                f"DNS 解析失败：{type(box['error']).__name__}",
+                error_code="dns_error",
+            )
+        result = box.get("result") or []
+        if not result:
+            raise LLMTransportError("DNS 解析结果为空", error_code="dns_error")
+        return result[0]
+
+    def _connect_socket(self, sock: socket.socket, sockaddr: Any, ctx: GenerationContext, last_progress: float) -> None:
+        err = sock.connect_ex(sockaddr)
+        in_progress = {
+            errno.EINPROGRESS,
+            errno.EALREADY,
+            errno.EWOULDBLOCK,
+            getattr(errno, "WSAEWOULDBLOCK", errno.EWOULDBLOCK),
+            getattr(errno, "WSAEINPROGRESS", errno.EINPROGRESS),
+        }
+        if err == 0:
+            return
+        if err not in in_progress:
+            raise LLMTransportError("建立 TCP 连接失败", error_code="connect_error")
+        self._wait_io(sock, selectors.EVENT_WRITE, ctx, last_progress, self.config.timeout_seconds)
+        so_err = sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+        if so_err:
+            raise LLMTransportError("建立 TCP 连接失败", error_code="connect_error")
+
+    def _tls_handshake(self, sock: ssl.SSLSocket, ctx: GenerationContext, last_progress: float, api_key: str) -> float:
+        while True:
+            if ctx.remaining() <= 0:
+                raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded")
+            try:
+                sock.do_handshake()
+                return time.monotonic()
+            except ssl.SSLWantReadError:
+                last_progress = self._wait_io(sock, selectors.EVENT_READ, ctx, last_progress, self.config.timeout_seconds)
+            except ssl.SSLWantWriteError:
+                last_progress = self._wait_io(sock, selectors.EVENT_WRITE, ctx, last_progress, self.config.timeout_seconds)
+            except (ssl.SSLError, OSError) as exc:
+                raise LLMTransportError(
+                    f"TLS 握手失败：{type(exc).__name__}",
+                    error_code="tls_error",
+                    secret=api_key,
+                ) from None
+
+    def _wait_io(self, sock: socket.socket, event: int, ctx: GenerationContext, last_progress: float, timeout_seconds: float) -> float:
+        """等待 socket 事件；每轮严格重算 remaining，绝不等待超过 deadline。"""
+        sel = selectors.DefaultSelector()
+        try:
+            sel.register(sock, event)
+            while True:
+                now = time.monotonic()
+                remaining = ctx.deadline_monotonic - now
+                if remaining <= 0:
+                    raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded")
+                no_progress = now - last_progress
+                if no_progress >= timeout_seconds:
+                    raise LLMTransportError("请求超时", error_code="request_timeout")
+                wait_for = min(remaining, 0.05, max(0.001, timeout_seconds - no_progress))
+                events = sel.select(timeout=max(0.0, wait_for))
+                if events:
+                    return last_progress
+                # 无事件：下一轮重算 deadline / 无进展超时
+        finally:
+            sel.close()
+
+    def _send_all(self, sock: socket.socket, data: bytes, ctx: GenerationContext, last_progress: float, api_key: str) -> float:
+        view = memoryview(data)
+        sent = 0
+        while sent < len(view):
+            if ctx.remaining() <= 0:
+                raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded", secret=api_key)
+            try:
+                n = sock.send(view[sent:])
+            except (BlockingIOError, InterruptedError):
+                last_progress = self._wait_io(sock, selectors.EVENT_WRITE, ctx, last_progress, self.config.timeout_seconds)
+                continue
+            except ssl.SSLWantWriteError:
+                last_progress = self._wait_io(sock, selectors.EVENT_WRITE, ctx, last_progress, self.config.timeout_seconds)
+                continue
+            except ssl.SSLWantReadError:
+                last_progress = self._wait_io(sock, selectors.EVENT_READ, ctx, last_progress, self.config.timeout_seconds)
+                continue
+            except (ssl.SSLError, OSError) as exc:
+                raise LLMTransportError(
+                    f"发送请求失败：{type(exc).__name__}",
+                    error_code="network_error",
+                    secret=api_key,
+                ) from None
+            if n <= 0:
+                raise LLMTransportError("发送请求失败：连接已关闭", error_code="network_error", secret=api_key)
+            sent += n
+            last_progress = time.monotonic()
+        return last_progress
+
+    def _recv_once(self, sock: socket.socket, ctx: GenerationContext, last_progress: float, api_key: str) -> bytes:
+        while True:
+            if ctx.remaining() <= 0:
+                raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded", secret=api_key)
+            try:
+                data = sock.recv(_READ_CHUNK)
+                return data
+            except (BlockingIOError, InterruptedError):
+                last_progress = self._wait_io(sock, selectors.EVENT_READ, ctx, last_progress, self.config.timeout_seconds)
+                continue
+            except ssl.SSLWantReadError:
+                last_progress = self._wait_io(sock, selectors.EVENT_READ, ctx, last_progress, self.config.timeout_seconds)
+                continue
+            except ssl.SSLWantWriteError:
+                last_progress = self._wait_io(sock, selectors.EVENT_WRITE, ctx, last_progress, self.config.timeout_seconds)
+                continue
+            except (ssl.SSLError, OSError) as exc:
+                raise LLMTransportError(
+                    f"读取响应失败：{type(exc).__name__}",
+                    error_code="network_error",
+                    secret=api_key,
+                ) from None
+
+    def _recv_http_response(self, sock: socket.socket, ctx: GenerationContext, last_progress: float, api_key: str) -> bytes:
+        buf = bytearray()
+        raw_bytes_read = 0
+        while b"\r\n\r\n" not in buf:
+            if len(buf) > MAX_HEADER_BYTES:
+                raise LLMResponseFormatError("响应头超过 64KB 上限", error_code="invalid_http_response")
+            if ctx.remaining() <= 0:
+                raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded", secret=api_key)
+            data = self._recv_once(sock, ctx, last_progress, api_key)
+            if data == b"":
+                raise LLMTransportError("读取响应失败：连接提前关闭", error_code="network_error", secret=api_key)
+            last_progress = time.monotonic()
+            raw_bytes_read += len(data)
+            buf.extend(data)
+            if len(buf) > MAX_HEADER_BYTES and b"\r\n\r\n" not in buf:
+                raise LLMResponseFormatError("响应头超过 64KB 上限", error_code="invalid_http_response")
+        idx = buf.find(b"\r\n\r\n")
+        if idx > MAX_HEADER_BYTES:
+            raise LLMResponseFormatError("响应头超过 64KB 上限", error_code="invalid_http_response")
+        header_block = bytes(buf[:idx])
+        leftover = bytes(buf[idx + 4:])
+        status, headers = self._parse_http_headers(header_block)
+        if status != 200:
+            self._raise_for_status(status, api_key)
+
+        transfer_encoding = headers.get("transfer-encoding", "").lower()
+        is_chunked = "chunked" in [part.strip() for part in transfer_encoding.split(",")]
+        content_length: int | None = None
+        if not is_chunked and "content-length" in headers:
+            raw_len = headers["content-length"].strip()
+            if not raw_len.isdigit():
+                raise LLMResponseFormatError("Content-Length 不是合法整数", error_code="invalid_http_response")
+            content_length = int(raw_len)
+            if content_length > MAX_RESPONSE_BYTES:
+                raise LLMResponseFormatError("LLM 响应超过 1MB 上限", error_code="response_too_large")
+
+        if is_chunked:
+            decoder = _ChunkedDecoder(MAX_RESPONSE_BYTES)
+            body_parts = [decoder.feed(leftover)] if leftover else []
+            while not decoder.done:
+                if ctx.remaining() <= 0:
+                    raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded", secret=api_key)
+                data = self._recv_once(sock, ctx, last_progress, api_key)
+                if data == b"":
+                    raise LLMResponseFormatError("chunked 响应提前 EOF", error_code="invalid_chunked_response")
+                last_progress = time.monotonic()
+                raw_bytes_read += len(data)
+                decoded = decoder.feed(data)
+                if decoded:
+                    body_parts.append(decoded)
+            body = b"".join(body_parts)
+        elif content_length is not None:
+            body_buf = bytearray(leftover)
+            if len(body_buf) > content_length:
+                del body_buf[content_length:]
+            if len(body_buf) > MAX_RESPONSE_BYTES:
+                raise LLMResponseFormatError("LLM 响应超过 1MB 上限", error_code="response_too_large")
+            while len(body_buf) < content_length:
+                if ctx.remaining() <= 0:
+                    raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded", secret=api_key)
+                data = self._recv_once(sock, ctx, last_progress, api_key)
+                if data == b"":
+                    raise LLMTransportError("读取响应失败：连接提前关闭", error_code="network_error", secret=api_key)
+                last_progress = time.monotonic()
+                raw_bytes_read += len(data)
+                need = content_length - len(body_buf)
+                body_buf.extend(data[:need])
+                if len(body_buf) > MAX_RESPONSE_BYTES:
+                    raise LLMResponseFormatError("LLM 响应超过 1MB 上限", error_code="response_too_large")
+            body = bytes(body_buf)
+        else:
+            # close-delimited 响应（HTTP/1.1 少见但兼容），同样受 1MB 与 deadline 限制
+            body_buf = bytearray(leftover)
+            if len(body_buf) > MAX_RESPONSE_BYTES:
+                raise LLMResponseFormatError("LLM 响应超过 1MB 上限", error_code="response_too_large")
+            while True:
+                if ctx.remaining() <= 0:
+                    raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded", secret=api_key)
+                data = self._recv_once(sock, ctx, last_progress, api_key)
+                if data == b"":
+                    break
+                last_progress = time.monotonic()
+                raw_bytes_read += len(data)
+                body_buf.extend(data)
+                if len(body_buf) > MAX_RESPONSE_BYTES:
+                    raise LLMResponseFormatError("LLM 响应超过 1MB 上限", error_code="response_too_large")
+            body = bytes(body_buf)
+        # raw_bytes_read 统计网络原始字节；decoded_bytes_read 为体解码后长度（chunked 由解码器逐 chunk 控制）
+        decoded_bytes_read = len(body)
+        return body
+
+    def _parse_http_headers(self, block: bytes) -> tuple[int, dict[str, str]]:
+        try:
+            text = block.decode("iso-8859-1")
+        except UnicodeDecodeError:
+            raise LLMResponseFormatError("响应头编码非法", error_code="invalid_http_response") from None
+        lines = text.split("\r\n")
+        if not lines or not lines[0]:
+            raise LLMResponseFormatError("缺少 HTTP 状态行", error_code="invalid_http_response")
+        status_parts = lines[0].split(" ", 2)
+        if len(status_parts) < 2 or not status_parts[0].upper().startswith("HTTP/"):
+            raise LLMResponseFormatError("HTTP 状态行格式非法", error_code="invalid_http_response")
+        try:
+            status = int(status_parts[1])
+        except ValueError:
+            raise LLMResponseFormatError("HTTP 状态码非法", error_code="invalid_http_response") from None
+        if not (100 <= status <= 599):
+            raise LLMResponseFormatError("HTTP 状态码超出范围", error_code="invalid_http_response")
+        headers: dict[str, str] = {}
+        for line in lines[1:]:
+            if not line:
+                continue
+            if line[0] in " \t":
+                raise LLMResponseFormatError("不支持折叠的 HTTP 响应头", error_code="invalid_http_response")
+            if ":" not in line:
+                raise LLMResponseFormatError("HTTP 响应头格式非法", error_code="invalid_http_response")
+            name, value = line.split(":", 1)
+            name_l = name.strip().lower()
+            if not name_l:
+                raise LLMResponseFormatError("HTTP 响应头名称为空", error_code="invalid_http_response")
+            value_s = value.strip()
+            if name_l in headers and name_l in {"content-length", "transfer-encoding"}:
+                if headers[name_l].lower() != value_s.lower():
+                    raise LLMResponseFormatError("HTTP 响应头重复且冲突", error_code="invalid_http_response")
+            headers[name_l] = value_s
+        return status, headers
+
+    def _raise_for_status(self, status: int, api_key: str) -> None:
+        if status == 429:
+            raise LLMTransportError("LLM 服务限流（HTTP 429）", error_code="rate_limited", status_code=429, secret=api_key)
+        if 500 <= status <= 599:
+            raise LLMTransportError(
+                f"LLM 服务端错误（HTTP {status}）",
+                error_code="server_error",
+                status_code=status,
+                secret=api_key,
+            )
+        if 400 <= status <= 499:
+            raise LLMRequestError(
+                f"LLM 请求错误（HTTP {status}）",
+                error_code="request_status",
+                status_code=status,
+                secret=api_key,
+            )
+        raise LLMRequestError(
+            f"LLM 返回非 200 状态（HTTP {status}）",
+            error_code="unexpected_status",
+            status_code=status,
+            secret=api_key,
+        )
+
+    def _extract_content(self, raw_body: bytes, api_key: str) -> str:
+        try:
+            text = raw_body.decode("utf-8")
+        except UnicodeDecodeError:
+            raise LLMResponseFormatError("角色响应体不是合法 UTF-8", error_code="invalid_response_json") from None
+        try:
+            obj = json.loads(text)
+        except json.JSONDecodeError:
+            raise LLMResponseFormatError("响应体不是合法 JSON", error_code="invalid_response_json") from None
+        if not isinstance(obj, dict):
+            raise LLMResponseFormatError("响应 JSON 顶层必须是对象", error_code="invalid_response_json")
+        choices = obj.get("choices")
+        if not isinstance(choices, list) or len(choices) != 1:
+            raise LLMResponseFormatError("响应 choices 必须恰有一个元素", error_code="invalid_response_schema")
+        choice = choices[0]
+        if not isinstance(choice, dict):
+            raise LLMResponseFormatError("响应 choice 必须是对象", error_code="invalid_response_schema")
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            raise LLMResponseFormatError("响应 message 必须是对象", error_code="invalid_response_schema")
+        if "tool_calls" in message:
+            raise LLMResponseFormatError("模型返回了禁止的 tool_calls", error_code="tool_calls_forbidden")
+        content = message.get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise LLMResponseFormatError("模型 content 必须是非空字符串", error_code="invalid_response_schema")
+        return content
