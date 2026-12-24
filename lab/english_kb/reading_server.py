@@ -24,6 +24,7 @@ from urllib.parse import unquote, urlsplit
 import kb
 import reading
 import reading_engine as eng
+import reading_explain
 import reading_llm
 import reading_pending
 import reading_records
@@ -66,6 +67,9 @@ ERROR_MESSAGES = {
     "generation_rejected": "这次生成没有通过知识边界检查，没有发布故事，请重试或换一个情节。",
     "payload_too_large": "请求内容过大。",
     "invalid_json": "请求格式不是合法 JSON。",
+    "explain_failed": "讲解暂时失败，可以再试一次。",
+    "explain_unavailable": "讲解服务暂时不可用，可以稍后再试。",
+    "explain_cache_corrupt": "讲解缓存文件已损坏，请联系家长处理。",
     "not_found": "没有找到这个接口。",
     "internal_error": "服务暂时出错，本次没有生成故事。",
 }
@@ -499,7 +503,96 @@ class ReadingHandler(BaseHTTPRequestHandler):
             return self._handle_generate()
         if path == "/api/reading/answers":
             return self._handle_answers()
+        if path == "/api/reading/explain/word":
+            return self._handle_explain_word()
+        if path == "/api/reading/explain/sentence":
+            return self._handle_explain_sentence()
         raise ApiError(404, "not_found")
+
+    # -- 第二阶段 B1：阅读查词与句子讲解（只新增分支，不改既有路由语义） ----
+
+    def _explain_story(self, body: dict) -> tuple[str, dict]:
+        child_id = body.get("child_id", reading_records.DEFAULT_CHILD_ID)
+        if not isinstance(child_id, str) or not CHILD_ID_RE.fullmatch(child_id):
+            raise ApiError(400, "invalid_request")
+        story_id = body.get("story_id")
+        if not isinstance(story_id, str) or not STORY_ID_RE.fullmatch(story_id):
+            raise ApiError(400, "invalid_request")
+        story_version = body.get("story_version")
+        if isinstance(story_version, bool) or not isinstance(story_version, int) or story_version < 1:
+            raise ApiError(400, "invalid_request")
+        data = _read_stories(self.server.data_dir / "reading_stories.json")
+        key = f"{story_id}#v{story_version}"
+        story = data.get("stories", {}).get(key)
+        if not isinstance(story, dict) or story.get("status") != "published":
+            raise ApiError(404, "story_not_found")
+        try:
+            reading.validate_story_structure(story)
+        except Exception:
+            raise ApiError(500, "internal_error")
+        return child_id, story
+
+    def _build_explain_provider(self):
+        if self.server.mode == MODE_FAKE:
+            return reading_explain.FakeExplainProvider()
+        if self.server.mode == MODE_LIVE:
+            try:
+                cfg = reading_llm.load_llm_config(self.server.llm_config_path)
+                if not cfg.enabled:
+                    raise reading_llm.LLMConfigError("LLM 接入未启用（enabled=false）", error_code="llm_disabled")
+                reading_llm.resolve_api_key(cfg)  # 密钥只从环境变量读取，不写入实例/响应
+            except reading_llm.LLMConfigError:
+                raise ApiError(503, "explain_unavailable")
+            return reading_llm.OpenAICompatibleProvider(cfg)
+        raise ApiError(500, "internal_error")
+
+    def _build_explainer(self) -> reading_explain.ReadingExplainer:
+        return reading_explain.ReadingExplainer(
+            cache_path=self.server.data_dir / "reading_explain_cache.json",
+            kb_obj=kb.KnowledgeBase.from_seed(),
+            glossary=reading.load_scene_glossary(),
+            provider=self._build_explain_provider(),
+        )
+
+    def _handle_explain_word(self) -> dict:
+        body = self._read_json_body()
+        allowed = {"child_id", "story_id", "story_version", "token_idx", "word", "need_context"}
+        if set(body.keys()) - allowed:
+            raise ApiError(400, "invalid_request")
+        child_id, story = self._explain_story(body)
+        need_context = body.get("need_context", False)
+        if not isinstance(need_context, bool):
+            raise ApiError(400, "invalid_request")
+        explainer = self._build_explainer()
+        try:
+            result = explainer.explain_word(
+                child_id=child_id,
+                story=story,
+                token_idx=body.get("token_idx"),
+                word=body.get("word"),
+                need_context=need_context,
+            )
+        except reading_explain.ExplainError as err:
+            raise ApiError(err.status, err.code, err.message_zh)
+        return {"ok": True, "mode": self.server.mode, "child_id": child_id, **result}
+
+    def _handle_explain_sentence(self) -> dict:
+        body = self._read_json_body()
+        allowed = {"child_id", "story_id", "story_version", "sent_idx", "sentence"}
+        if set(body.keys()) - allowed:
+            raise ApiError(400, "invalid_request")
+        child_id, story = self._explain_story(body)
+        explainer = self._build_explainer()
+        try:
+            result = explainer.explain_sentence(
+                child_id=child_id,
+                story=story,
+                sent_idx=body.get("sent_idx"),
+                sentence=body.get("sentence"),
+            )
+        except reading_explain.ExplainError as err:
+            raise ApiError(err.status, err.code, err.message_zh)
+        return {"ok": True, "mode": self.server.mode, "child_id": child_id, **result}
 
     def _handle_generate(self) -> dict:
         body = self._read_json_body()

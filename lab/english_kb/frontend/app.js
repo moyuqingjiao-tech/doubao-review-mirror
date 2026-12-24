@@ -19,7 +19,36 @@ const state = {
   resultStory: null,
   submitting: false,
   submitError: "",
+  explain: {
+    storyKey: "",
+    kind: null,
+    tokenIdx: null,
+    sentIdx: null,
+    word: "",
+    sentence: "",
+    needContext: false,
+    loading: false,
+    error: "",
+    data: null,
+    showTranslation: false,
+  },
 };
+
+function freshExplain(storyKey) {
+  return {
+    storyKey: storyKey || "",
+    kind: null,
+    tokenIdx: null,
+    sentIdx: null,
+    word: "",
+    sentence: "",
+    needContext: false,
+    loading: false,
+    error: "",
+    data: null,
+    showTranslation: false,
+  };
+}
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -35,6 +64,228 @@ function newAttemptId() {
     return window.crypto.randomUUID();
   }
   return "att_" + Date.now() + "_" + Math.random().toString(16).slice(2, 12);
+}
+
+// --- 第二阶段 B1：阅读查词与句子讲解（token_idx / sent_idx 必须与服务端同口径） ---
+function normalizeApostrophes(text) {
+  return String(text ?? "").replaceAll("\u2019", "'").replaceAll("\u2018", "'");
+}
+
+function tokenizeForExplain(text) {
+  const norm = normalizeApostrophes(text);
+  const tokens = [];
+  const re = /[A-Za-z]+(?:'[A-Za-z]+)?/g;
+  let match;
+  let index = 0;
+  while ((match = re.exec(norm)) !== null) {
+    tokens.push({ index, surface: match[0], start: match.index, end: match.index + match[0].length });
+    index += 1;
+  }
+  return { norm, tokens };
+}
+
+function isExplainSpace(ch) {
+  return ch === " " || ch === "\t" || ch === "\r" || ch === "\n" || /\s/.test(ch);
+}
+
+function pushSentenceSpan(out, norm, start, end) {
+  let s = start;
+  let e = end;
+  while (s < e && isExplainSpace(norm[s])) s += 1;
+  while (e > s && isExplainSpace(norm[e - 1])) e -= 1;
+  if (e > s) out.push({ index: out.length, text: norm.slice(s, e), start: s, end: e });
+}
+
+function sentenceSpansForExplain(norm) {
+  const out = [];
+  let bufStart = 0;
+  for (let i = 0; i < norm.length; i += 1) {
+    const ch = norm[i];
+    if (ch === "." || ch === "!" || ch === "?") {
+      const next = i + 1 < norm.length ? norm[i + 1] : "";
+      if (next === "" || next === " " || next === "\t" || next === "\r" || next === "\n") {
+        pushSentenceSpan(out, norm, bufStart, i + 1);
+        bufStart = i + 1;
+      }
+    }
+  }
+  pushSentenceSpan(out, norm, bufStart, norm.length);
+  return out;
+}
+
+function escapeWithBreaks(value) {
+  return escapeHtml(value).replaceAll("\n", "<br>");
+}
+
+function renderStoryText(text) {
+  const { norm, tokens } = tokenizeForExplain(text);
+  const sentences = sentenceSpansForExplain(norm);
+  let html = "";
+  let cursor = 0;
+  for (const sentence of sentences) {
+    if (sentence.start > cursor) html += escapeWithBreaks(norm.slice(cursor, sentence.start));
+    let inner = "";
+    let pos = sentence.start;
+    for (const token of tokens) {
+      if (token.start < sentence.start || token.end > sentence.end) continue;
+      if (token.start > pos) inner += escapeWithBreaks(norm.slice(pos, token.start));
+      inner += `<span class="explain-token" data-action="explain-word" data-token-idx="${token.index}" data-word="${escapeHtml(token.surface)}">${escapeHtml(token.surface)}</span>`;
+      pos = token.end;
+    }
+    if (pos < sentence.end) inner += escapeWithBreaks(norm.slice(pos, sentence.end));
+    const attrSentence = sentence.text.replaceAll("\n", " ");
+    html += `<span class="explain-sentence" data-action="explain-sentence" data-sent-idx="${sentence.index}" data-sentence="${escapeHtml(attrSentence)}">${inner}</span>`;
+    cursor = sentence.end;
+  }
+  if (cursor < norm.length) html += escapeWithBreaks(norm.slice(cursor));
+  return html;
+}
+
+function explainSourceLabel(source) {
+  if (source === "glossary") return "本地词库 · 人物地名";
+  if (source === "local") return "本地词库";
+  return "AI 讲解";
+}
+
+function renderExplainPanel() {
+  const ex = state.explain;
+  if (!ex || !ex.kind) {
+    return `
+      <section class="explain-panel card explain-empty">
+        <p class="explain-hint">点一个单词看释义；想听整句讲解，可以点句号，或点单词后再点「讲这句话」。</p>
+      </section>`;
+  }
+  if (ex.loading) {
+    return `
+      <section class="explain-panel card" aria-live="polite">
+        <p class="explain-hint">正在讲解…</p>
+      </section>`;
+  }
+  if (ex.error) {
+    return `
+      <section class="explain-panel card" aria-live="polite">
+        <div class="error-banner explain-error" role="alert">${escapeHtml(ex.error)}</div>
+        <div class="explain-actions">
+          <button class="secondary-btn" type="button" data-action="explain-retry">再试一次</button>
+          <button class="secondary-btn" type="button" data-action="explain-close">关闭</button>
+        </div>
+      </section>`;
+  }
+  const data = ex.data || {};
+  if (ex.kind === "word") {
+    const posLine = data.pos ? `<span class="explain-pos">${escapeHtml(data.pos)}</span>` : "";
+    const contextLine = data.context_meaning_zh
+      ? `<p class="explain-line"><span class="label">这句话里的意思：</span>${escapeHtml(data.context_meaning_zh)}</p>`
+      : "";
+    const degradedLine = data.degraded
+      ? `<p class="explain-degraded">AI 讲解暂时不可用，先给你词库里的解释。</p>`
+      : "";
+    const contextButton = data.context_meaning_zh || data.degraded
+      ? ""
+      : `<button class="secondary-btn" type="button" data-action="explain-context">这句话里的意思</button>`;
+    return `
+      <section class="explain-panel card" aria-live="polite">
+        <div class="explain-head">
+          <strong class="explain-word">${escapeHtml(data.lemma || ex.word)}</strong>
+          ${posLine}
+          <span class="explain-source">${escapeHtml(explainSourceLabel(data.source))}</span>
+        </div>
+        <p class="explain-line"><span class="label">释义：</span>${escapeHtml(data.meaning_zh || "")}</p>
+        ${contextLine}
+        ${degradedLine}
+        <div class="explain-actions">
+          ${contextButton}
+          <button class="secondary-btn" type="button" data-action="explain-sentence-of-word">讲这句话</button>
+          <button class="secondary-btn" type="button" data-action="explain-close">关闭</button>
+        </div>
+      </section>`;
+  }
+  const translation = ex.showTranslation
+    ? `<p class="explain-line"><span class="label">翻译：</span>${escapeHtml(data.translation_zh || "")}</p>`
+    : "";
+  return `
+    <section class="explain-panel card" aria-live="polite">
+      <p class="explain-line"><span class="label">这句话在讲：</span>${escapeHtml(data.explanation_zh || "")}</p>
+      ${translation}
+      <div class="explain-actions">
+        <button class="secondary-btn" type="button" data-action="explain-toggle-translation">${ex.showTranslation ? "收起翻译" : "看翻译"}</button>
+        <button class="secondary-btn" type="button" data-action="explain-close">关闭</button>
+      </div>
+    </section>`;
+}
+
+function explainErrorMessage(err) {
+  if (err && err.code === "network_error") return "网络暂时不可用，讲解没有成功，可以再试一次。";
+  return (err && err.message) || "讲解暂时失败，可以再试一次。";
+}
+
+async function explainWord(tokenIdx, word, needContext) {
+  if (state.submitting || !state.story) return;
+  const story = state.story;
+  state.explain = {
+    ...freshExplain(state.explain.storyKey),
+    kind: "word",
+    tokenIdx,
+    word,
+    needContext: !!needContext,
+    loading: true,
+  };
+  renderRead();
+  try {
+    const data = await apiFetch("/explain/word", {
+      method: "POST",
+      body: JSON.stringify({
+        story_id: story.story_id,
+        story_version: story.version,
+        token_idx: tokenIdx,
+        word,
+        need_context: !!needContext,
+      }),
+    });
+    state.explain.loading = false;
+    state.explain.error = "";
+    state.explain.data = data;
+    renderRead();
+  } catch (err) {
+    state.explain.loading = false;
+    state.explain.data = null;
+    state.explain.error = explainErrorMessage(err);
+    renderRead();
+  }
+}
+
+async function explainSentence(sentIdx, sentence) {
+  if (state.submitting || !state.story) return;
+  const story = state.story;
+  state.explain = {
+    ...freshExplain(state.explain.storyKey),
+    kind: "sentence",
+    sentIdx,
+    sentence,
+    loading: true,
+  };
+  renderRead();
+  try {
+    const data = await apiFetch("/explain/sentence", {
+      method: "POST",
+      body: JSON.stringify({
+        story_id: story.story_id,
+        story_version: story.version,
+        sent_idx: sentIdx,
+        sentence,
+      }),
+    });
+    state.explain.loading = false;
+    state.explain.error = "";
+    state.explain.data = data;
+    state.explain.showTranslation = false;
+    renderRead();
+  } catch (err) {
+    state.explain.loading = false;
+    state.explain.data = null;
+    state.explain.error = explainErrorMessage(err);
+    renderRead();
+  }
 }
 
 async function apiFetch(path, options = {}) {
@@ -238,6 +489,10 @@ function renderRead() {
     renderHome();
     return;
   }
+  const storyKey = `${story.story_id}#v${story.version}`;
+  if (!state.explain || state.explain.storyKey !== storyKey) {
+    state.explain = freshExplain(storyKey);
+  }
   const words = (story.new_words || []).length
     ? story.new_words.map((w) => `<span class="word-chip"><strong>${escapeHtml(w.word)}</strong> · ${escapeHtml(w.meaning)}</span>`).join("")
     : `<span class="submit-hint">这篇故事没有额外的新词卡片。</span>`;
@@ -269,8 +524,9 @@ function renderRead() {
     <div class="read-layout">
       <section>
         <article class="story-card card">
-          <p class="story-text">${escapeHtml(story.text).replaceAll("\n", "<br>")}</p>
+          <p class="story-text">${renderStoryText(story.text)}</p>
         </article>
+        ${renderExplainPanel()}
         <section class="words-card card">
           <h4>故事里的新词</h4>
           <div class="word-chips">${words}</div>
@@ -396,6 +652,30 @@ app.addEventListener("click", (event) => {
     state.submitError = "";
     renderRead();
   } else if (action === "submit-answers") submitAnswers();
+  else if (action === "explain-word") explainWord(Number(target.dataset.tokenIdx), target.dataset.word || "", false);
+  else if (action === "explain-sentence") explainSentence(Number(target.dataset.sentIdx), target.dataset.sentence || "");
+  else if (action === "explain-sentence-of-word") {
+    const ex = state.explain;
+    if (ex && ex.kind === "word" && typeof app.querySelector === "function") {
+      const tokenEl = app.querySelector(`.explain-token[data-token-idx="${ex.tokenIdx}"]`);
+      const sentEl = tokenEl && tokenEl.closest(".explain-sentence");
+      if (sentEl) explainSentence(Number(sentEl.dataset.sentIdx), sentEl.dataset.sentence || "");
+    }
+  }
+  else if (action === "explain-context") {
+    const ex = state.explain;
+    if (ex && ex.kind === "word" && ex.tokenIdx !== null) explainWord(ex.tokenIdx, ex.word, true);
+  } else if (action === "explain-retry") {
+    const ex = state.explain;
+    if (ex && ex.kind === "word") explainWord(ex.tokenIdx, ex.word, ex.needContext);
+    else if (ex && ex.kind === "sentence") explainSentence(ex.sentIdx, ex.sentence);
+  } else if (action === "explain-toggle-translation") {
+    state.explain.showTranslation = !state.explain.showTranslation;
+    renderRead();
+  } else if (action === "explain-close") {
+    state.explain = freshExplain(state.explain.storyKey);
+    renderRead();
+  }
 });
 
 app.addEventListener("change", (event) => {

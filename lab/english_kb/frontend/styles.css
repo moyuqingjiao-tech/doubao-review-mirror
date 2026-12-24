@@ -224,3 +224,20 @@ button:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none !importan
   .site-header { align-items: flex-start; }
   .mode-badge { margin-top: 4px; font-size: 12px; }
 }
+/* 第二阶段 B1：阅读查词与句子讲解（只新增，不改既有规则） */
+.explain-token { cursor: pointer; border-radius: 3px; padding: 0 1px; }
+.explain-token:hover { background: #fdf1d6; }
+.explain-sentence { cursor: pointer; }
+.explain-sentence:hover { background: #f7f9fc; }
+.explain-panel { margin-top: 14px; }
+.explain-empty { color: #6b7280; }
+.explain-hint { margin: 0; font-size: 14px; color: #6b7280; }
+.explain-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.explain-word { font-size: 18px; }
+.explain-pos { font-size: 12px; color: #6b7280; border: 1px solid #e5e7eb; border-radius: 10px; padding: 1px 8px; }
+.explain-source { font-size: 12px; color: #2563eb; margin-left: auto; }
+.explain-line { margin: 4px 0; font-size: 15px; }
+.explain-line .label { color: #6b7280; }
+.explain-degraded { margin: 6px 0 0; font-size: 13px; color: #b45309; }
+.explain-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.explain-error { margin-bottom: 8px; }

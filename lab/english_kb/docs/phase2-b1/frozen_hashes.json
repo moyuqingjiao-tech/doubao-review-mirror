@@ -1,0 +1,160 @@
+{
+  "baseline_source": "docs/d2-5-4/frozen_hashes.json",
+  "unchanged_count": 32,
+  "modified_files": {
+    "reading_server.py": {
+      "baseline": "40fc3f339b2653c6c61010fd42e5ac640afe7611bef6c1890994a98c8fff4f84",
+      "current": "e9713a18db161154c3d2e36cd3cc372859c4df041f876fa8075541d80b9d2074"
+    },
+    "frontend/app.js": {
+      "baseline": "575b9c3847e4932b0bb02b7b20961a3c5d7d65c7bd27c861898a0d3e2b5bc375",
+      "current": "0a309eb88d0c0033c11819ad570b793eac6f2889efa63913e709b393b7b48de7"
+    },
+    "frontend/styles.css": {
+      "baseline": "051da630b3588f62ddea5b9c4e6e4ff96f17bdd7788624ab4bdafa2c86ae955d",
+      "current": "e36d02d14bfb322b9f4d4d5e57863148b92ace3b301e27dc6f9afa75397b618e"
+    }
+  },
+  "new_files": {
+    "reading_explain.py": {
+      "current": "adffdbc17417dd9aa85a2de44700ee27d5a6eef4a91c9ae8eff2746d9b1643f9"
+    },
+    "reading_explain_cache.json": {
+      "current": "e23a624efd0818c24205d3ec5d3ba2f0ec92eae1a7350f652ab71490a9509079"
+    },
+    "acceptance_d2_6_b1.py": {
+      "current": "8b5b929713732e3ad2303e9ec3930af3c74891543acc37410df8514f5d5485f6"
+    }
+  },
+  "unchanged_files": {
+    "reading.py": {
+      "baseline": "7b0805584bcb677b35bab244c10acba1129ab181952c6fe12ea2413af41cdd34",
+      "current": "7b0805584bcb677b35bab244c10acba1129ab181952c6fe12ea2413af41cdd34"
+    },
+    "reading_engine.py": {
+      "baseline": "a964edadd69e140b5affb67dbd6d1baa0b47bd1c65ec6790c89bb7740e95daa9",
+      "current": "a964edadd69e140b5affb67dbd6d1baa0b47bd1c65ec6790c89bb7740e95daa9"
+    },
+    "reading_llm.py": {
+      "baseline": "b5dfa456584ec2fa452c9f1d7dc62e6bde6850e6ddc120777f22afbb6daa02be",
+      "current": "b5dfa456584ec2fa452c9f1d7dc62e6bde6850e6ddc120777f22afbb6daa02be"
+    },
+    "reading_pending.py": {
+      "baseline": "481df16021cc1cf294276d7caeb460c88a2c42ae3f217ac83d5ddfefe1ad3c9a",
+      "current": "481df16021cc1cf294276d7caeb460c88a2c42ae3f217ac83d5ddfefe1ad3c9a"
+    },
+    "reading_records.py": {
+      "baseline": "246e0e72f16cbc48c074aeabcca75f3d4eaa76a85c06f246347fafc013035543",
+      "current": "246e0e72f16cbc48c074aeabcca75f3d4eaa76a85c06f246347fafc013035543"
+    },
+    "frontend/index.html": {
+      "baseline": "c09fc1723a3dc34f96ff0a7a4f1444bfb5a676088b2fd1349e2bfc6d7b7fdc3f",
+      "current": "c09fc1723a3dc34f96ff0a7a4f1444bfb5a676088b2fd1349e2bfc6d7b7fdc3f"
+    },
+    "frontend_submit_lock_test.mjs": {
+      "baseline": "83900f0226e9d07dfef3f669e507ff0a3f99bfba21885c67c93e3da40bfbbefa",
+      "current": "83900f0226e9d07dfef3f669e507ff0a3f99bfba21885c67c93e3da40bfbbefa"
+    },
+    "reading_fake_fixture.json": {
+      "baseline": "5582a07aa2bf7c15d082679407a8b4a943c8d0524eecb2297d5b58c3ee80eb17",
+      "current": "5582a07aa2bf7c15d082679407a8b4a943c8d0524eecb2297d5b58c3ee80eb17"
+    },
+    "kb.py": {
+      "baseline": "72f01efc6a8d4af851308eb3b443002b62e61fc2329b708c2207994faf2b7e3b",
+      "current": "72f01efc6a8d4af851308eb3b443002b62e61fc2329b708c2207994faf2b7e3b"
+    },
+    "training.py": {
+      "baseline": "a3e37fa6d14e7044430d4235f96180c8f0d7e1b78911645c1b84377cb1f0cfc0",
+      "current": "a3e37fa6d14e7044430d4235f96180c8f0d7e1b78911645c1b84377cb1f0cfc0"
+    },
+    "training_config.json": {
+      "baseline": "213aaaa51ca33827619524e8ea608f85cf9df97cfe60f1de8bc88b6573c6b876",
+      "current": "213aaaa51ca33827619524e8ea608f85cf9df97cfe60f1de8bc88b6573c6b876"
+    },
+    "training_meanings.json": {
+      "baseline": "5c866f594f2acca15becf6f60feefa5cda490dda7c19d7dd329c7c5f35d63b06",
+      "current": "5c866f594f2acca15becf6f60feefa5cda490dda7c19d7dd329c7c5f35d63b06"
+    },
+    "reading_config.json": {
+      "baseline": "253fd675313257a28b9f0957189eaa7dd94233c50b0a0dad75d39bb70601dc80",
+      "current": "253fd675313257a28b9f0957189eaa7dd94233c50b0a0dad75d39bb70601dc80"
+    },
+    "scene_glossary.json": {
+      "baseline": "0865bf3d750644b9d10ec320cead570e10c91f5c2340cfdc2ce0d7ed2e19825f",
+      "current": "0865bf3d750644b9d10ec320cead570e10c91f5c2340cfdc2ce0d7ed2e19825f"
+    },
+    "reading_stories.json": {
+      "baseline": "4264f7e1d632fd9d91e90ec7a90fb95aaccfdf899375ce22f3de703f16cc0742",
+      "current": "4264f7e1d632fd9d91e90ec7a90fb95aaccfdf899375ce22f3de703f16cc0742"
+    },
+    "reading_progress.json": {
+      "baseline": "af733ad049a91eff734ad02bfea5d95b98f630a7e9537136fb26fdb26a2f2c11",
+      "current": "af733ad049a91eff734ad02bfea5d95b98f630a7e9537136fb26fdb26a2f2c11"
+    },
+    "reading_pending_words.json": {
+      "baseline": "5bc909e190a5c81a9aa5ce4043f7c6aebacf5e33a8822f9fd015a856c26fe08d",
+      "current": "5bc909e190a5c81a9aa5ce4043f7c6aebacf5e33a8822f9fd015a856c26fe08d"
+    },
+    "samples_step2/progress.json": {
+      "baseline": "a7d00591fe232dd1089444c3005acc5fe19a6f8dd4d07ef9321a39677aa14d22",
+      "current": "a7d00591fe232dd1089444c3005acc5fe19a6f8dd4d07ef9321a39677aa14d22"
+    },
+    "samples_step2/practice_log.jsonl": {
+      "baseline": "d5347fde6b6f725f9db8240382b548c083e02f4ef3a8873d50d22607f1de4818",
+      "current": "d5347fde6b6f725f9db8240382b548c083e02f4ef3a8873d50d22607f1de4818"
+    },
+    "samples_step2/training_config.json": {
+      "baseline": "213aaaa51ca33827619524e8ea608f85cf9df97cfe60f1de8bc88b6573c6b876",
+      "current": "213aaaa51ca33827619524e8ea608f85cf9df97cfe60f1de8bc88b6573c6b876"
+    },
+    "acceptance_d2_1.py": {
+      "baseline": "d90bb2ddad57f55c46aefc3a8d68b497c22a4676f0d6341740d44f1f2c4b6533",
+      "current": "d90bb2ddad57f55c46aefc3a8d68b497c22a4676f0d6341740d44f1f2c4b6533"
+    },
+    "acceptance_d2_2.py": {
+      "baseline": "f4d8ef47f90be5ae2cfb33bc93b2ef71e63a06bd205058aa9ddac6f0c4b730d6",
+      "current": "f4d8ef47f90be5ae2cfb33bc93b2ef71e63a06bd205058aa9ddac6f0c4b730d6"
+    },
+    "acceptance_d2_3.py": {
+      "baseline": "fb7c5fc2cc53cde8b3f155679a094c5c9abe68b91a2e2ce4e9fc1c6b5cf877cc",
+      "current": "fb7c5fc2cc53cde8b3f155679a094c5c9abe68b91a2e2ce4e9fc1c6b5cf877cc"
+    },
+    "acceptance_d2_4_s1.py": {
+      "baseline": "98de434e31b6ed93e12866bbd295d63afd747e6fe4735374ee410ec252331240",
+      "current": "98de434e31b6ed93e12866bbd295d63afd747e6fe4735374ee410ec252331240"
+    },
+    "acceptance_d2_4_s2.py": {
+      "baseline": "9e608fce1e4190127fc190c1b8075a5c0811e7c9a2f0205034547a241cb76674",
+      "current": "9e608fce1e4190127fc190c1b8075a5c0811e7c9a2f0205034547a241cb76674"
+    },
+    "acceptance_d2_4_s3.py": {
+      "baseline": "15940ee1aaf5523998fffc120b4f92feda2a9bf48012c10f30b8a2d729b70c96",
+      "current": "15940ee1aaf5523998fffc120b4f92feda2a9bf48012c10f30b8a2d729b70c96"
+    },
+    "acceptance_d2_4.py": {
+      "baseline": "76283a01e249a8e8be4723ff8e50d703efe5babf8048793d760bad11c01be04a",
+      "current": "76283a01e249a8e8be4723ff8e50d703efe5babf8048793d760bad11c01be04a"
+    },
+    "acceptance_d2_5_2.py": {
+      "baseline": "971e526f4248e6b8a579b78e21e8eccec9fca3b82314c0314214b64bd0e67c7c",
+      "current": "971e526f4248e6b8a579b78e21e8eccec9fca3b82314c0314214b64bd0e67c7c"
+    },
+    "acceptance_d2_5_3.py": {
+      "baseline": "7a891f0273378da60f73a1acaa17afbbe1912827ddaea4af09d1b50b950ad75f",
+      "current": "7a891f0273378da60f73a1acaa17afbbe1912827ddaea4af09d1b50b950ad75f"
+    },
+    "acceptance_step2_phase1.py": {
+      "baseline": "7d5a23527f848de5b69c098e791c2590313bd2b91bc1a25b560418f3e38ba1e9",
+      "current": "7d5a23527f848de5b69c098e791c2590313bd2b91bc1a25b560418f3e38ba1e9"
+    },
+    "acceptance_step1.py": {
+      "baseline": "e14602aa27e71293b84be755ee3f1efb1f7c80ca17a9f3a67436c6401e749a68",
+      "current": "e14602aa27e71293b84be755ee3f1efb1f7c80ca17a9f3a67436c6401e749a68"
+    },
+    "test_kb.py": {
+      "baseline": "48715719580f388f274b2af2852ce1be9f953cdc7ae00e6f51863862599db7f2",
+      "current": "48715719580f388f274b2af2852ce1be9f953cdc7ae00e6f51863862599db7f2"
+    }
+  },
+  "notes": "reading_explain_cache.json 是派生缓存：此处记录的是仓库内空骨架哈希，运行时会写入真实缓存内容，属预期变化，不参与冻结比对。"
+}
