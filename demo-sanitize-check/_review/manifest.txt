@@ -1,6 +1,6 @@
 # 目录清单（publish_mirror.py 自动生成，别手改）
 # 用途：网页版 GPT/Gemini 打不开 GitHub 目录页(tree)，需要目录结构时把这个文件的 blob 链接给它。
-# 目录：demo-sanitize-check    文件数：2
+# 目录：demo-sanitize-check    文件数（不含本清单）：2
 
 路径	行数	字节	首行
 demo-sanitize-check/test_top_words.py	83	2658	import io
