@@ -2,7 +2,7 @@
 
 日期：2026-12-24
 阶段：第二阶段 · 第 1 步（B1）
-状态：**设计稿 v2（已按 GPT 裁定补齐降级语义、child_id 隔离、折叠翻译、验收与变更清单），待 GPT 最终裁定；未获授权前不写代码、不创建实现文件**
+状态：**设计稿 v3（已按 GPT 第二轮裁定补齐：句子讲解 `degraded` 契约与失败行为、第 13 项拆成两个场景），待 GPT 最后一次针对性核对；未获授权前不写代码、不创建实现文件**
 上游冻结基线：D2-4 最终冻结 / D2-5 新基线，镜像 SHA `8d096e1a32645c50329fa604d9267b28dd21210e`
 
 ## 0. 授权来源
@@ -16,7 +16,7 @@
   1. 统一「本地命中」判定与降级出口（见 §3.3）；
   2. 缓存键加 `child_id`，索引越界与文本篡改直接 400/422 且失败不写缓存（见 §3.1、§5、§8）。
   另裁定：维持 B1「词 + 句解」范围，不必砍句解；翻译作为**折叠、按需**字段，不常驻占屏；三级本地顺序合理。
-- GPT 设计裁定（2026-12-24）：**暂不授权开工**，要求本稿补齐降级语义、child_id 隔离、三项 Gemini 黑盒测试、折叠翻译、文件与哈希变更清单后再做最终裁定。
+- GPT 设计裁定（2026-12-24）：第一轮**暂不授权开工**，要求补齐降级语义、child_id 隔离、三项 Gemini 黑盒测试、折叠翻译、文件与哈希变更清单；第二轮确认主体通过，仅剩两处契约修正（句子讲解 `degraded` 契约、第 13 项验收场景拆分），已在 v3 修正。
 
 ## 1. 范围
 
@@ -103,15 +103,17 @@ TTS/朗读、听力、口语、ASR、家长后台、学习报告、诊断、整�
 1. 服务端用确定性切句规则重算句子列表，校验 `sent_idx` 在范围内且与 `sentence` 归一化后逐字相等；越界或不匹配 → **400/422，零 LLM、零缓存写入**。
 2. 调用 provider，严格 JSON，只允许 `{explanation_zh, translation_zh}`；多余字段或非法 JSON → 判失败，不写缓存。
 3. 缓存键 `s:{child_id}:{story_id}:{story_version}:{sent_idx}`。
-4. 失败可重试；失败不影响阅读、答题、提交、历史记录。
-5. `translation_zh` 在前端**默认折叠**，由孩子点击「看翻译」按需展开。
+4. **降级约定：句子讲解不设降级返回。** 成功响应固定带 `degraded=false`；只要 LLM 失败（超时、非法 JSON、多余字段、422/503），一律返回错误响应 `422 explain_failed` / `503 explain_unavailable`，**不返回任何半成品或拼接内容、不写缓存**，前端显示「讲解暂时失败，可以再试一次」。
+   理由：句解没有可信的本地确认译文来源（词库只覆盖单词释义），任何本地兜底都会变成机器拼凑或旧版本内容，可能误导孩子；宁可不显示，也不给错内容。
+5. 失败可重试；失败不影响阅读、答题、提交、历史记录。
+6. `translation_zh` 在前端**默认折叠**，由孩子点击「看翻译」按需展开。
 
 ## 5. API（新增，不改既有路由）
 
 | 方法 | 路径 | 成功返回 |
 | --- | --- | --- |
 | POST | `/api/reading/explain/word` | `{source, lemma, pos, meaning_zh, context_meaning_zh, degraded, degraded_reason, cached}` |
-| POST | `/api/reading/explain/sentence` | `{explanation_zh, translation_zh, cached}` |
+| POST | `/api/reading/explain/sentence` | `{explanation_zh, translation_zh, degraded: false, cached}`（**不设降级**：成功恒为 `degraded=false`；失败一律走错误响应，见 §4 第 4 条） |
 
 错误码：`400 invalid_request`（越界/篡改/字段非法）、`404 story_not_found`、`422 explain_failed`、`503 explain_unavailable`。
 错误响应与日志只含 `child_id/story_id/version/token_idx/sent_idx`、来源、耗时、错误码；**不含密钥、Authorization、原始模型响应**。
@@ -149,9 +151,13 @@ Gemini 新增 3 项（独立黑盒测试）：
 11. **多 child_id 缓存隔离**：同 `story_version` 下不同 `child_id` 的讲解互不串用。
 12. **脏 JSON 缓存拒收**：`reading_explain_cache.json` 损坏后请求 → 明确拒绝读取或写入，**不覆盖原文件**，报错可控。
 
-GPT 追加 1 项：
+GPT 追加 1 项（含两个明确场景）：
 
-13. **降级行为**：本地命中不完整（词性或释义缺失）与「需要语境含义但 LLM 失败」两种情形，必须返回已有本地确认释义并带 `degraded=true`；本地完全无可用释义且 LLM 失败时才返回失败状态，且不写缓存。
+13. **降级行为**（与 §3.3 行为表一致，拆成两个场景分别断言）：
+    - **13-1 缺词性但有本地确认释义**：LLM 失败 → 返回已有本地确认释义，`degraded=true` 且带 `degraded_reason`，不写缓存。
+    - **13-2 缺释义且没有其他可用的本地确认释义**：LLM 失败 → 返回规定失败状态（`422 explain_failed` / `503 explain_unavailable`），**不写缓存**、不返回半成品内容。
+
+另：句子讲解无降级机制，验收第 5 项已覆盖其失败行为（不改原文、不写坏缓存、前端可重试）；本项额外断言句子成功响应恒带 `degraded=false`。
 
 ## 9. 开工顺序（GPT 批准）
 
