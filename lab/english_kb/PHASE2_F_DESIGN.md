@@ -1,6 +1,6 @@
-# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v3
+# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v4
 
-提出：豆包。日期：2026-12-24。v3 已按 GPT 对 v2（固定 SHA `a890f0940a89955dff92728a3b20775c11121cc7`）的终审处方修订，见 §10。
+提出：豆包。日期：2026-12-24。v4 已按 GPT 对 v3（固定 SHA `7836c0c06d0db76c9b5ca63b5c64a2a94adfe5dd`）的裁定处方修订，见 §10。
 上游：第二阶段总路线由 GPT 裁定为 B 阅读增强 → G 个性化基础 → **F 学习报告** → A 家长资料导入 → D 家长工作台 → C 听力 → E 诊断补弱 → H 小程序。B1 冻结于 `36e2e89490b29626348a11e9b0b938812028f1f9`；G 冻结于 `ac07b7e4c7cc60cf8302bb4dc56c71485e2c4eb7`。
 
 ## 1. 目标与边界
@@ -38,15 +38,18 @@
 
 | 持久化字段（记录内） | 用途 | 校验 |
 | --- | --- | --- |
-| `child_id` | 归属孩子 | 由 `list_attempts(child_id)` 保证只返回该 child |
-| `story_key` | 故事版本定位 | **非空字符串时直接使用；缺失或空字符串时用 `f"{story_id}#v{story_version}"` 回退**（身份字段有效，回退必然成功，不存在「无故事键」记录） |
-| `story_id` / `story_version` | 故事身份、回退定位、版本区分 | **由 `list_attempts` 的 `record_fingerprint()` 保证有效**（`story_id` 必须是字符串、`story_version` 必须是整数且排除 `bool`）；缺失或非法时 `list_attempts` 抛 `ReadingRecordsError`，F 按 500 `records_corrupt` 处理，**不得把此类记录降级为「无故事键」记录** |
+| `child_id` | **F 不使用记录内部的 `child_id` 字段** | 归属**以 `list_attempts(child_id)` 所读取的存储桶为唯一依据**；不校验记录内部 `child_id` 与存储桶是否一致，也不参与任何统计或过滤 |
+| `story_key` | 故事版本定位 | **缺失或空字符串** → 按 `f"{story_id}#v{story_version}"` 回退；**非空字符串必须恰好等于** `f"{story_id}#v{story_version}"`，不一致或类型非法 → 500 `records_corrupt`（`record_fingerprint()` 并不保护该字段，正常提交时服务端生成的就是这个规范键） |
+| `story_id` | 故事身份、回退定位 | `list_attempts` 只保证它是字符串（不保证非空、不保证格式）；**F 自行校验非空且符合 `STORY_ID_RE`**，否则 500 `records_corrupt` |
+| `story_version` | 版本区分、回退定位 | `list_attempts` 只保证是整数且排除 `bool`（不保证为正）；**F 自行校验正整数（`>= 1`）且排除 `bool`**，否则 500 `records_corrupt` |
 | `story_title` / `scene_id` | 展示（记录自带快照） | 缺失时用故事元信息补；仍缺失则 `null` |
 | `score` / `total` | 得分与题数 | **必须非负整数且排除 `bool`**；缺失或非法 → 500 `records_corrupt`（与 G 一致，不静默） |
 | `results[]` | 错题统计 | 必须是 list；每项 `question_id` 为字符串、`is_correct` 为 `bool`；非法 → 500 `records_corrupt` |
-| `answers[]` | **F 不使用** | 其合法性由 `list_attempts` 的幂等指纹校验保证（必须是 list、每项含字符串 `question_id` 与 `selected_option`）；缺失或结构非法 → 500 `records_corrupt` |
+| `answers[]` | **F 不使用** | 结构合法性由 `list_attempts` 的幂等指纹校验保证（必须是 list、每项含字符串 `question_id` 与 `selected_option`）；缺失或结构非法 → 500 `records_corrupt` |
 | `submitted_at` | 窗口与趋势 | 见 §3.2；无效不报错，单列计数 |
 | `source` / `attempt_id` | **F 不使用**（不做任何统计，也不自行校验） | — |
+
+**正则来源**：`reading_report.py` **不 import `reading_server`**（避免循环依赖），模块内自带 `STORY_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")`，并由验收断言它与 `reading_server.STORY_ID_RE` 完全一致（见 §7 第 16 项）。
 
 **故事版本定位**：读 `reading_stories.json`（既有 `_read_stories`），以 `stories[story_key]` 取对应版本；只读 `title` / `scene_id` / `word_count` / `questions[].question`（题干）。**同 `story_id` 不同 `story_version` 是不同 `story_key`，必须分开统计**；故事版本不存在（已被替换 / 删除）→ 该记录仍计入次数、得分与错题，但词数与题干降级为 `null` 并置 `partial: true`。
 
@@ -54,8 +57,9 @@
 
 - `submitted_at` 由既有 `_now_iso()` 产出，固定 `+08:00` 偏移、秒级精度。
 - **有效时间** = 可被 `datetime.fromisoformat` 解析 **且** 带时区偏移（`tzinfo` 非空）。
+- **时区归一（必须）**：有效时间解析后**统一转换为 `+08:00` 时区**（`astimezone`），再取日期部分聚合 `daily`；窗口比较**一律使用带时区的 `datetime` 对象比较**，**不得直接比较不同偏移的日期字符串**。这样跨时区时间戳不会被归入错误的日期。
 - **无效时间**（无法解析 / 无时区偏移 / 非字符串）：**不进入任何日期窗口统计**——不计入 `overview.attempts`、得分、故事明细、错题、每日趋势；只计入 `overview.undated_attempts`，且该计数统计**该 child 的全部无效时间记录，不受 `days` 窗口影响**。报告与前端必须明确说明这一点，**绝不猜测记录日期**。
-- 窗口：基准 `now`（`+08:00`）。`days` 缺省 → 不设下界（`window.days: null`、`since: null`）；否则 `since = now - days 天`，记录计入窗口当且仅当有效时间且 `submitted_at >= since`。
+- 窗口：基准 `now`（`+08:00` 带时区 `datetime`）。`days` 缺省 → 不设下界（`window.days: null`、`since: null`）；否则 `since = now - days 天`，记录计入窗口当且仅当有效时间且 `submitted_at >= since`（带时区 `datetime` 比较）。
 - `until = now` 仅作回显；有效时间但**晚于 `until`** 的记录（时钟异常）**仍计入**窗口统计与趋势，并单列 `overview.future_attempts` 暴露，不静默丢弃。
 
 ### 3.3 聚合口径
@@ -78,7 +82,7 @@
   - `question_text` = 对应故事版本的题干；缺失为 `null`
   - `last_selected_option` / `correct_option` = 最新一条的选项（来自记录 `results`）
   - 排序：`wrong_count` 倒序，其次 `answered_count` 倒序
-- **每日趋势** `daily[]`：按有效时间的日期部分（`+08:00`）聚合 `{date, attempts, correct, total}`，按 `date` 升序。
+- **每日趋势** `daily[]`：按**归一到 `+08:00` 之后**的日期部分聚合 `{date, attempts, correct, total}`，按 `date` 升序。
 
 ### 3.4 查词与句子讲解（讲解缓存派生）
 
@@ -165,8 +169,8 @@
 | 12 | 星星与 `GET /api/reading/profile` 的 `stars` 完全一致（同源、跨窗口不变） |
 | 13 | 前端：报告视图渲染（Node vm 脚本断言关键结构与文本）+ 三档窗口切换 + 错误路径 + 缓存损坏提示；无 radio；提交锁仍 3/3；无外部请求；`@media print` 规则存在 |
 | 14 | 冻结哈希 + 回归：38 项不变、3 项记新哈希、2 项新增（落盘 `docs/phase2-f/frozen_hashes.json`）；回归 D2-5-2、D2-5-3、提交锁、D2-5-4、D2-4 离线、**B1 13 项**、**G 15 项** |
-| 15 | **无效时间戳的窗口口径**：无效时间记录不进入任何日期窗口统计（次数 / 得分 / 故事 / 错题 / 趋势均不含），`undated_attempts` 统计该 child **全部**无效时间记录且**不受 `days` 影响**（`days=7` 与缺省下该值相同） |
-| 16 | **故事聚合边界**：同 `story_id` 不同 `story_version` 按不同 `story_key` 分开统计；同一 `story_key` 重读词数只计一次；`best_score` / `last_score` / `total` 规则用多次作答数据验证；**`story_key` 字段缺失或为空字符串但身份字段有效时，必须按 `f"{story_id}#v{story_version}"` 正确回退定位**（不构造不可达的「无故事键」记录） |
+| 15 | **无效时间戳的窗口口径**：无效时间记录不进入任何日期窗口统计（次数 / 得分 / 故事 / 错题 / 趋势均不含），`undated_attempts` 统计该 child **全部**无效时间记录且**不受 `days` 影响**（`days=7` 与缺省下该值相同）；**同一时刻分别用 `+08:00` 与其他时区偏移（如 `+00:00`、`-05:00`）表示时，必须归入同一个北京时间日期** |
+| 16 | **故事聚合边界**：同 `story_id` 不同 `story_version` 按不同 `story_key` 分开统计；同一 `story_key` 重读词数只计一次；`best_score` / `last_score` / `total` 规则用多次作答数据验证；**`story_key` 缺失或为空字符串时按 `f"{story_id}#v{story_version}"` 正确回退定位**；**`story_id` 为空字符串或不符合 `STORY_ID_RE`、`story_version` 为 0 或负数、非空 `story_key` 与身份字段拼出的规范键不一致，均返回 500 `records_corrupt`**；并断言 `reading_report.STORY_ID_RE` 与 `reading_server.STORY_ID_RE` 完全一致 |
 | 17 | **讲解缓存专项**：分别验证缓存正常、文件不存在、JSON 损坏、`schema_version` 错误、`entries` 类型错误、**其他孩子缓存键混入**；损坏只降级 `explain` 段且原文件字节不变 |
 | 18 | **查词统计口径**：同一词在不同故事 / 不同位置按缓存键分别计条目数；`top_words` 按标准化 word 聚合；**不泄漏其他 `child_id` 的条目** |
 | 19 | **规模测试**：构造 1000 条 attempts，聚合结果与手算一致、接口正常返回；**记录实际耗时即可，不设固定耗时门槛** |
@@ -200,10 +204,19 @@
 3. **必改 3（`attempt_id` 校验描述）**：`list_attempts()` 只检查 `attempt_id` 是否为字符串，不保证非空。→ v3 采用建议的第一种：**F 不使用 `attempt_id` 做统计，也不自行校验**，该映射项已从 §3.1 删除（`source` / `attempt_id` 一行标注「不使用」）。
 4. **验收补充**：§7 第 07 项已扩展覆盖 `story_id` 缺失或类型非法、`story_version` 缺失 / `bool` / 非整数、`answers` 缺失或结构非法，以及 `story_key` 缺失但身份字段有效时正确回退定位。
 5. 其余（时间口径、缓存降级、查词统计、错题事实展示、窗口参数、打印边界、文件冻结方案）**均可接受**；B1 缓存键结构支持精确 child 前缀过滤与右侧切分。
-6. 授权状态 → **v2 暂不授权开工**；本 v3 终审通过后即可授权实现。
+6. 授权状态 → **v2 暂不授权开工**；v3 终审通过后即可授权实现。
+
+### 9.3 对 v3 的裁定（v4 已逐条落实）
+
+1. **必改 1（§3.1 不应高估 `list_attempts()` 的校验能力）**：`record_fingerprint()` 实际只保证 `story_id` 是字符串（不保证非空或符合 `STORY_ID_RE`）、`story_version` 是整数且排除 `bool`（不保证大于零）、`answers` 满足指纹结构；它**不校验 `story_key` 是否与故事身份一致**，也**不校验记录内部的 `child_id` 是否与所属存储桶一致**。→ v4 §3.1 已改为：`story_id` 由 F 自行校验非空且符合 `STORY_ID_RE`、`story_version` 由 F 自行校验正整数且排除 `bool`、`story_key` 非空时必须等于 `f"{story_id}#v{story_version}"`（不一致或类型非法 → 500 `records_corrupt`）、归属以 `list_attempts(child_id)` 的存储桶为唯一依据且不使用记录内部 `child_id` 参与统计或过滤；并写明 `reading_report.py` 不 import `reading_server`、模块内自带 `STORY_ID_RE` 且由验收断言与 `reading_server.STORY_ID_RE` 一致。
+2. **必改 2（§3.2 每日趋势必须明确时区转换）**：有效时间允许任何带时区偏移的 ISO 时间，直接取 `.date()` 不一定是北京时间日期。→ v4 §3.2 已改为：有效时间解析后统一 `astimezone` 到 `+08:00` 再取日期聚合 `daily`；窗口比较一律使用带时区的 `datetime` 对象，不得直接比较不同偏移的日期字符串；§3.3 的 `daily` 口径同步改为「归一后的日期部分」。
+3. **验收补充**：§7 第 16 项已增加「`story_id` 为空字符串或不符合 `STORY_ID_RE`、`story_version` 为 0 或负数、非空 `story_key` 与规范键不一致 → 500 `records_corrupt`」及正则一致性断言；第 15 项已增加「同一时刻分别用 `+08:00` 与其他时区偏移表示时必须归入同一个北京时间日期」。
+4. 其余 19 项验收与文件边界**保持不变**。
+5. 授权状态 → **v3 方向通过，暂不授权实现**；本 v4 复审通过后即可授权实现。
 
 ## 10. 修订记录
 
 - v1（2026-12-24，固定 SHA `be2e5f3134acc6840b707f4548f8800e160c9674`）：候选设计稿。GPT 裁定「设计方向通过，v1 暂不授权实现」，指出统计口径尚未闭合（尤其无效时间戳如何参与窗口统计、报告字段如何映射现有 attempt 结构），并给出 8 条裁定 + 5 项必补验收。
 - v2（固定 SHA `a890f0940a89955dff92728a3b20775c11121cc7`）：只改设计稿，未写任何实现代码——①§3.1 新增持久化字段映射表与故事版本定位规则，明确不重新判分、不重新生成结果；②§3.2 闭合时间与窗口口径（无效时间不进任何窗口统计、`undated_attempts` 不受 `days` 影响、晚于 `until` 的记录仍计入并单列 `future_attempts`）；③§3.3 补齐故事聚合边界与错题聚合规则；④§3.4 写死讲解缓存的严格校验、降级契约、键解析与 Top N 标准化口径、`ignored_keys` 暴露；⑤§4 响应结构补 `notes` / `future_attempts` / `explain.reason`；⑥§5 前端三档窗口、口径说明、缓存损坏提示、`@media print`；⑦§7 验收由 14 项扩为 19 项。GPT 终审：方向无误，但指出与 `reading_records` 现有数据契约冲突，给出 3 条必改 + 验收补充，暂不授权开工。
-- v3（本次）：只改设计稿，未写任何实现代码——①§3.1 按现有 `record_fingerprint()` 契约改写故事身份字段约束（`story_key` 缺失 / 空串按身份字段回退；`story_id` / `story_version` / `answers` 非法即 `records_corrupt`，不降级），并删除 `attempt_id` 映射项（F 不使用、不自行校验）；②§3.3 删除不可达的 `unkeyed_attempts` 及其相关分支（错题 `(null, question_id)` 分组、`words_read` 的无故事键条件）；③§4 响应示例删除 `unkeyed_attempts`；④§7 第 07 项扩展覆盖三类身份 / 指纹字段非法，第 16 项改为验证 `story_key` 缺失时的身份回退；⑤§9 增列对 v2 的终审裁定结果。
+- v3（固定 SHA `7836c0c06d0db76c9b5ca63b5c64a2a94adfe5dd`）：只改设计稿——①§3.1 按现有 `record_fingerprint()` 契约改写故事身份字段约束，并删除 `attempt_id` 映射项；②§3.3 删除不可达的 `unkeyed_attempts` 及其相关分支；③§4 响应示例删除 `unkeyed_attempts`；④§7 第 07 项扩展、第 16 项改为验证 `story_key` 缺失时的身份回退；⑤§9 增列对 v2 的终审裁定。GPT 裁定：v3 方向通过、暂不授权实现，指出仍有两处数据契约需修正（高估 `list_attempts()` 校验能力、每日趋势未明确时区转换）。
+- v4（本次）：只改设计稿，未写任何实现代码——①§3.1 改为 F 自行校验 `story_id`（非空 + `STORY_ID_RE`）与 `story_version`（正整数、排除 `bool`）、`story_key` 非空时必须等于规范键（不一致或类型非法即 `records_corrupt`）、归属以存储桶为准且不使用记录内部 `child_id`，并写明不 import `reading_server`、模块内自带 `STORY_ID_RE` 并由验收断言一致性；②§3.2 增加时区归一（解析后统一 `astimezone` 到 `+08:00` 再取日期、窗口一律用带时区 `datetime` 比较、不得比较不同偏移的日期字符串），§3.3 的 `daily` 口径同步；③§7 第 15 项增加跨时区同一时刻归入同一北京时间日期，第 16 项增加三类身份 / 规范键不一致的 `records_corrupt` 与正则一致性断言；④§9.3 记录对 v3 的裁定。
