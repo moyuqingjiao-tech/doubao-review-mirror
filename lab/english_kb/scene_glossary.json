@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "note": "三国演义阅读：按情节维护的专有名词白名单。属格 's / ' 变体由程序自动生成，不在此手写。",
+  "scenes": {
+    "taoyuan_oath": {
+      "title_zh": "桃园结义",
+      "characters": [
+        {"canonical": "Liu Bei", "zh": "刘备", "aliases": []},
+        {"canonical": "Guan Yu", "zh": "关羽", "aliases": []},
+        {"canonical": "Zhang Fei", "zh": "张飞", "aliases": []}
+      ],
+      "places": [
+        {"canonical": "Zhuo County", "zh": "涿郡", "aliases": []}
+      ]
+    },
+    "three_visits": {
+      "title_zh": "三顾茅庐",
+      "characters": [
+        {"canonical": "Liu Bei", "zh": "刘备", "aliases": []},
+        {"canonical": "Guan Yu", "zh": "关羽", "aliases": []},
+        {"canonical": "Zhang Fei", "zh": "张飞", "aliases": []},
+        {"canonical": "Zhuge Liang", "zh": "诸葛亮", "aliases": ["Kongming"]}
+      ],
+      "places": [
+        {"canonical": "Longzhong", "zh": "隆中", "aliases": []}
+      ]
+    },
+    "red_cliffs": {
+      "title_zh": "赤壁之战",
+      "characters": [
+        {"canonical": "Liu Bei", "zh": "刘备", "aliases": []},
+        {"canonical": "Guan Yu", "zh": "关羽", "aliases": []},
+        {"canonical": "Zhang Fei", "zh": "张飞", "aliases": []},
+        {"canonical": "Zhuge Liang", "zh": "诸葛亮", "aliases": ["Kongming"]},
+        {"canonical": "Cao Cao", "zh": "曹操", "aliases": []},
+        {"canonical": "Zhou Yu", "zh": "周瑜", "aliases": []},
+        {"canonical": "Huang Gai", "zh": "黄盖", "aliases": []}
+      ],
+      "places": [
+        {"canonical": "Red Cliffs", "zh": "赤壁", "aliases": []}
+      ]
+    }
+  }
+}

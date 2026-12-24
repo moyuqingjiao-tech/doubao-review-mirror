@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "story_min_words": 50,
+  "story_max_words": 100,
+  "questions_per_story": 3,
+  "options_per_question": 3,
+  "max_rewrites": 2,
+  "max_attempts": 3,
+  "timezone": "Asia/Shanghai"
+}
