@@ -41,7 +41,30 @@ class LLMProvider(Protocol):
 - 读取密钥：优先读取环境变量 `api_key_env`；只保存在实例内存中，不打印、不 `repr`、不落盘。
 - 请求头：`Authorization: Bearer <key>` 只存在于请求对象内；任何异常消息只包含 HTTP 状态码/类型/去敏摘要，不包含请求头、密钥、完整 prompt。
 - 响应解析：从响应 JSON 中读取 `choices[0].message.content` 字符串；若返回非字符串、空字符串、包含 `tool_calls`、多 choice 异常或缺少字段，抛 `LLMResponseFormatError`，其消息只描述结构错误，不回显整个响应体。
-- 仅接受 HTTP 200 响应；非 200 映射为明确异常类型（见第 5 节）。
+- 仅接受 HTTP 200 响应；非 200 映射为明确异常类型（见第 5 节）；全流程 deadline 与请求预算由 2.3 节执行上下文强制约束。
+
+### 2.3 全流程执行上下文（deadline 与请求预算的生命周期）
+
+为在不破坏冻结 `FakeLLM(responses)` 两参数调用方式的前提下，把 `total_timeout_seconds` 与「一次生成最多 9 次 HTTP」做成可执行闭环，新增**单次生成执行上下文** `GenerationContext`（定义在 `reading_llm.py`）：
+
+```python
+@dataclass
+class GenerationContext:
+    deadline_monotonic: float      # time.monotonic() + total_timeout_seconds
+    max_http_requests: int         # 本次生成独立预算，<= 9
+    requests_used: int = 0
+    started_at_monotonic: float = ...
+```
+
+- **创建时机与归属**：每次 `ReadingEngine.generate_story()` 开始时创建且仅创建一个 `GenerationContext`，按本次实际 `max_attempts`（1–3）与配置 `max_transport_retries` 计算 `max_http_requests = max_attempts * (1 + max_transport_retries)`，硬上限 9；`generate_story()` 结束（无论成功/异常）在 `finally` 中销毁，不跨调用复用。
+- **传递方式**：使用标准库 `contextvars.ContextVar`（或在 `reading_engine.py` 最小接线中显式传入）；`OpenAICompatibleProvider` 在每次请求时读取当前上下文，不自己创建/重置上下文。`FakeLLM(responses)` 签名和行为完全不变，不读取该上下文，D2-2 测试无需修改。若 Provider 在 `generate_story()` 之外被直接调用（仅单元测试），Provider 为这次直接调用创建一次性本地上下文（预算 `1 + max_transport_retries`），不会污染或共享其他任务。
+- **贯穿范围**：同一上下文贯穿初稿、全部内容重写、每轮传输重试、退避等待和响应体读取全过程；内容重写不会重置 deadline，也不会重新获得 9 次预算。
+- **每次 HTTP 请求前检查**：`remaining = deadline_monotonic - time.monotonic()`；若 `remaining <= 0` 立即抛 `LLMTransportError`（`deadline_exceeded`）；若 `requests_used >= max_http_requests` 立即抛 `LLMTransportError`（`request_budget_exhausted`）；两项都通过后才 `requests_used += 1` 并发起请求。预算在请求发出前扣减，失败重试同样消耗预算。
+- **超时取值**：单次 socket 超时取 `min(timeout_seconds, remaining)`；每次重试/读取前重新计算 `remaining`，不得使用超过剩余 deadline 的超时值。
+- **响应体读取阶段约束**：不能只依赖 `urllib.request.urlopen(timeout=...)` 的单次 socket timeout。实现用 `http.client`/`urllib` 响应流循环按小块读取（例如 64KB），**每次读取前**检查 `time.monotonic() >= deadline_monotonic` 立即关闭响应并抛 deadline 异常；并在可行处把底层 socket 超时同步缩短到 `remaining`；超时或 deadline 触发时立即关闭连接。读取同时执行 1MB 字节硬截断。deadline 异常统一归入 `LLMTransportError`，终止本次生成。
+- **退避等待约束**：等待前检查剩余时间，实际等待 `min(backoff, remaining)`；若 `remaining <= 0` 或退避后已无剩余时间，立即终止，不发下一次请求、不进下一内容轮。
+- **终止语义**：到达总 deadline 或请求预算耗尽即 `LLMTransportError`，按第 5/8 节写带 `failure_id` 的失败日志（若可），不进入下一内容轮重写、不发布故事；若前面轮次已有有效超纲词证据，只收集这些既有证据。
+- **任务隔离**：`ContextVar` 的值按线程/异步任务隔离且每次 `generate_story` 重新设置+`finally reset`，不同 `generate_story` 调用（即使同一进程顺序或并发执行）不共享 deadline、不共享计数器。
 
 ## 3. 模型配置与密钥管理
 
@@ -92,12 +115,13 @@ class LLMProvider(Protocol):
 
 - `ReadingEngine.__init__(..., llm)` 保持不变：传入实现 `.generate(prompt, attempt)` 的对象即可；FakeLLM 与真实 Provider 可互换。
 - `generate_story(scene_id, story_id=None, pending_store=None)` 保持 D2-2/D2-3 流程：
-  1. 读取 `max_attempts` 并经 `_effective_max_attempts()` 强制为 1–3（排除 bool，D2-2 冻结）；
-  2. 最多 3 轮内容生成（初稿 + 最多 2 次重写）；每轮调用 `llm.generate(prompt, attempt)`；
-  3. 解析 Schema + 完整校验；全部通过才按 `story_id#v{n}` 不可覆盖发布；
-  4. 校验失败时用 `build_rewrite_prompt` 带超纲词/语法/超纲题证据构造重写 prompt，整篇重新检查；
-  5. 3 轮仍失败：写 `failed_attempts.jsonl`（带 `failure_id`，经 `reading_pending.append_failed_attempt`）；若传入 `pending_store`，通过 `collect_from_failed_record()` 收集程序发现的超纲词；不写故事库；
-  6. 成功路径不写 pending、不写失败日志。
+  1. 生成开始时创建本次唯一 `GenerationContext`（deadline + 请求预算计数器，见 2.3 节），贯穿后续全部轮次；
+  2. 读取 `max_attempts` 并经 `_effective_max_attempts()` 强制为 1–3（排除 bool，D2-2 冻结）；
+  3. 最多 3 轮内容生成（初稿 + 最多 2 次重写）；每轮调用 `llm.generate(prompt, attempt)`，不每轮新建上下文、不重置 deadline/预算；
+  4. 解析 Schema + 完整校验；全部通过才按 `story_id#v{n}` 不可覆盖发布；
+  5. 校验失败时用 `build_rewrite_prompt` 带超纲词/语法/超纲题证据构造重写 prompt，整篇重新检查；
+  6. 3 轮仍失败：写 `failed_attempts.jsonl`（带 `failure_id`，经 `reading_pending.append_failed_attempt`）；若传入 `pending_store`，通过 `collect_from_failed_record()` 收集程序发现的超纲词；不写故事库；
+  7. 成功路径不写 pending、不写失败日志。
 - **Provider 异常接入**：`LLMProviderError` 分两类：
   - `LLMTransportError`（超时、网络失败、限流/5xx 在 transport 重试耗尽后）：不伪造模型输出，不进入内容重写；立即终止本次生成，记录可读失败日志（`type=failed_generation`，`failure_id`，`attempts` 含已发生的轮次及一条 `llm_transport` 错误摘要），不发布故事；若传了 `pending_store`，只收集前面轮次程序已产生的有效超纲词证据，不凭空造词；
   - 无效 JSON / Schema 错误 / 内容超纲属于内容错误，继续按 D2-2 最多 3 轮内容重写处理，不因真实模型输出格式差而放宽。
@@ -128,16 +152,17 @@ class LLMProvider(Protocol):
 
 - 内容轮次硬上限：`max_attempts` 最多 3（D2-2 冻结）；
 - 传输重试硬上限：`max_transport_retries` 最多 2（每次内容轮最多 1+2=3 次 HTTP 请求）；
-- 全流程总请求预算硬上限 = **9 次 HTTP**（3 × 3，代码级独立预算计数器；不只依赖公式口头保证），每次请求前检查剩余预算；
-- 全流程墙钟护栏：`total_timeout_seconds` 限制单次 `generate_story` 的总耗时；超时立即终止、写失败日志、不进入下一内容轮，不发起新请求；
-- 仅在当前内容轮内对超时/连接重置/429/5xx 做有限退避（0.5s、1s 上限，测试可注入零等待）；4xx 鉴权/参数错误不重试；
-- **传输重试与内容重写不耦合**：非法 JSON/超纲等内容错误计入当前内容轮（0/1/2）；某轮传输重试耗尽则直接终止，不进入下一内容轮重写；一次 429/5xx 耗尽后不得触发新一轮内容生成；
+- **预算生命周期**：每次 `generate_story()` 创建一个独立 `GenerationContext`（2.3 节），预算 `max_attempts × (1 + max_transport_retries)`（最多 9 次 HTTP），在初稿/重写/传输重试间持续累计；一次生成最多 9 次，调用结束销毁，任务间隔离，不重置、不共享；
+- **全流程 deadline**：同一 `GenerationContext.deadline_monotonic = time.monotonic() + total_timeout_seconds`，每次发请求、退避等待、响应体循环读取前都检查；socket timeout 取 `min(timeout_seconds, remaining)`，响应读取阶段仍受总 deadline 约束；到达 deadline 立即终止；
+- 请求预算耗尽或到达 deadline 立即终止：不进入下一内容轮、不发布故事，按失败日志规则处理（若前面轮次已有有效超纲词证据，只收集既有证据）；
+- 仅在当前内容轮内对超时/连接重置/429/5xx 做有限退避（0.5s、1s 上限且不超过剩余 deadline；测试可注入零等待）；4xx 鉴权/参数错误不重试；
+- **传输重试与内容重写不耦合**：非法 JSON/超纲等内容错误计入当前内容轮（0/1/2）；某轮传输重试耗尽、deadline 到期或预算耗尽则直接终止，不进入下一内容轮重写；一次 429/5xx 耗尽后不得触发新一轮内容生成；
 - 每次重试与失败只记录去敏错误类别/状态码/耗时（可选），不记录密钥、Authorization header、完整 prompt 或完整模型响应。
 
 ### 7.3 超时与资源保护
 
-- 每次 HTTP 请求使用 `timeout_seconds`；超时异常统一转为 `LLMTransportError`；
-- 响应体 1 MB 上限在**流式读取阶段按字节硬截断**（读满 1MB 仍有后续即中止并抛 `LLMResponseFormatError`，不把整包先读进内存）；
+- 每次 HTTP 请求的 socket 超时取 `min(timeout_seconds, remaining_deadline)`，而不是固定使用 `timeout_seconds`；总耗时由 `GenerationContext.deadline_monotonic` 强约束，覆盖建连、等待响应和响应体分段读取；超时异常统一转为 `LLMTransportError`；
+- 响应体 1 MB 上限在**流式读取阶段按字节硬截断**（逐块读取、每块前检查截止时间，读满 1MB 仍有后续即中止并抛 `LLMResponseFormatError`，不把整包先读进内存；deadline 到期抛 `LLMTransportError`）；
 - 不使用流式输出（第一版简化实现，降低部分输出与失败恢复复杂度）。
 
 ## 8. 成本控制与请求日志
@@ -169,7 +194,10 @@ class LLMProvider(Protocol):
 10. 重试预算与 429 终止：mock 429 重试耗尽后直接终止、总请求数不超过预算、不进入下一轮重写、写带 `failure_id` 日志、KB/阶段1零改动；
 11. 失败记录重放幂等：同一 `failure_id`/同一失败记录调用两次 `collect_from_failed_record`，pending 条目与 sources 不重复膨胀、`updated_at` 不变；
 12. 协议校验：非 localhost 的 `http://` 远端 api_url 在配置/调用前拒绝；
-13. 完整回归：D2-1 17/17、D2-2 14/14、D2-3 17/17、S1–S3、阶段2阶段1 19/19、阶段1 12/12、test_kb 30 OK。
+13. **全流程 deadline**：mock 每次响应/读取故意拖延，验证 `generate_story()` 总耗时受 `total_timeout_seconds` 约束（含响应体分段读取阶段），到期即终止、不进下一轮重写、不发布、写失败日志；
+14. **请求预算生命周期与任务隔离**：验证一次 `generate_story()` 跨初稿+重写+429/5xx 重试累计请求数不超过 9；预算耗尽不再发请求、不进下一内容轮；连续两次调用各自获得独立预算、互不串用，`ContextVar` 在 `finally` 复位；直接调用 Provider 不污染引擎上下文；
+15. **FakeLLM 兼容**：`FakeLLM(responses)` 两参数调用方式与 D2-2 全部 14 项测试保持不变，D2-4 不要求 FakeLLM 读取 deadline/上下文；
+16. 完整回归：D2-1 17/17、D2-2 14/14、D2-3 17/17、S1–S3、阶段2阶段1 19/19、阶段1 12/12、test_kb 30 OK。
 
 ### 9.2 真实模型人工抽样验收（由用户在本地提供密钥后执行）
 
@@ -187,9 +215,9 @@ class LLMProvider(Protocol):
 
 | 文件 | 类型 | 职责 |
 |---|---|---|
-| `reading_llm.py` | 新增 | `LLMProvider` 接口、配置校验、`LLMConfigError`/`LLMTransportError`/`LLMResponseFormatError`、`OpenAICompatibleProvider`、密钥/日志脱敏工具 |
+| `reading_llm.py` | 新增 | `LLMProvider` 接口、配置校验、`GenerationContext`/ContextVar 执行上下文、`LLMConfigError`/`LLMTransportError`/`LLMResponseFormatError`、`OpenAICompatibleProvider`、密钥/日志脱敏工具 |
 | `reading_llm_config.example.json` | 新增 | 非敏感配置模板（不含密钥；`enabled=false`） |
-| `reading_engine.py` | 最小修改 | 接入 Provider 异常处理与脱敏预览；保持 D2-2/D2-3 状态机与校验规则不变；FakeLLM 兼容 |
+| `reading_engine.py` | 最小修改 | 在 `generate_story()` 首尾创建/清理单次 `GenerationContext` 并接入 Provider 异常处理与脱敏预览；保持 D2-2/D2-3 状态机与校验规则不变；FakeLLM 兼容 |
 | `acceptance_d2_4.py` | 新增 | D2-4 模拟/单元验收（默认不联网）；含真实模型 gated 抽样入口说明 |
 | `D2-4_DESIGN.md` | 新增（本文件） | 设计稿 |
 | `reading_llm_config.json`（可选本地配置） | 不提交 | 本地运行时非敏感配置；`.gitignore` 排除或仅本地存在 |
@@ -226,3 +254,16 @@ Gemini 二审裁定：有条件通过，提出 2 项必须修改项，均已落�
    - 失败路径先落盘带 `failure_id` 的完整日志，再经 D2-3 既有 `collect_from_failed_record` 收集；同一 `failure_id`/失败记录重放由既有来源四元组去重保证幂等，不改冻结 `reading_pending.py`（已写入第 8 节）。
 
 非阻断建议也已纳入：响应体 1MB 在流读取阶段按字节硬截断；真实模型 gated 抽样记录 `model`、`prompt_version`、`attempts_used`、`fail_reason`；新增 5 项对应黑盒测试（第 9.1 节第 8–12 项）。
+
+## 14. GPT 终审补充修订（2026-12-24）
+
+GPT 对固定 SHA `6673e76a8b1e350586df893c6ce696eafc9cb0d6` 的审查结论：整体设计方向和 Gemini 两项修订通过，但正式冻结前有 1 项阻断缺口——**全流程超时护栏与 9 次请求预算缺少可执行的生命周期/传递机制**。已按以下要求补入第 2.3、5、7.2、7.3、9.1 节：
+
+1. 每次 `generate_story()` 开始时建立唯一的 `GenerationContext`（`time.monotonic()` 截止时间 `deadline` + 独立 HTTP 请求预算计数器 `requests_used/max_http_requests`），结束在 `finally` 销毁；
+2. deadline 和预算通过 `contextvars.ContextVar` 贯穿初稿、内容重写、传输重试、退避等待及响应体读取全过程；任务间隔离，不重置、不共享；
+3. 每次请求前检查 `remaining > 0` 且预算未耗尽，socket 超时取 `min(timeout_seconds, remaining)`；响应体逐块读取前检查 deadline 并关闭连接，不能仅依赖单次 `urlopen` timeout；
+4. 退避等待不超过剩余 deadline；总 deadline 到期或预算耗尽立即终止，不进入下一内容轮、不发布故事，按失败日志规则处理（仅可收集此前已有有效超纲词证据）；
+5. 保持 `FakeLLM(responses)` 原有两参数调用方式与 D2-2 测试兼容：FakeLLM 不读取上下文，`ReadingEngine.generate_story()` 签名不变，仅在 `reading_engine.py` 最小接线；
+6. 第 9.1 节新增 deadline、预算生命周期/任务隔离、FakeLLM 兼容共 3 项测试（第 13–15 项）。
+
+本补充仅修改设计稿；提交新固定 SHA 后交 Gemini 仅做此项专项复核，再交 GPT 确认正式冻结，随后按 S1→S2→S3→S4 连续推进。

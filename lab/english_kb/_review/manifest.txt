@@ -5,7 +5,7 @@
 路径	行数	字节	首行
 lab/english_kb/.gitignore	3	25	out/
 lab/english_kb/D2-3_DESIGN.md	213	20900	# D2-3 设计冻结稿：阅读生成后的数据归档与待审核词汇隔离层
-lab/english_kb/D2-4_DESIGN.md	228	21355	# D2-4 设计稿：真实 LLM 接入与儿童词汇边界防护
+lab/english_kb/D2-4_DESIGN.md	269	28653	# D2-4 设计稿：真实 LLM 接入与儿童词汇边界防护
 lab/english_kb/README.md	123	7926	# 第一步：知识底座（English KB MVP）
 lab/english_kb/acceptance_d2_1.py	336	14922	"""阶段2·阶段2 D2-1 实跑验收：白名单、属格处理、数据骨架与阶段1隔离。"""
 lab/english_kb/acceptance_d2_2.py	357	16555	"""阶段2·阶段2 D2-2 实跑验收：FakeLLM + 完整校验状态机（不接真实 LLM）。"""
