@@ -174,8 +174,8 @@ class PendingWordStore:
                 raise PendingStoreError(f"unknown_words 条目必须含 word：{item!r}")
             word = _normalize_word(item["word"])
             sentence = _find_sentence(text, word)
-            if not sentence or word not in sentence.lower():
-                raise PendingStoreError(f"无法在 text 中为词 {word!r} 找到包含它的原句")
+            if not sentence or not _contains_word(sentence, word):
+                raise PendingStoreError(f"无法在 text 中为词 {word!r} 找到包含完整该词的原句")
             sources.append((word, {
                 "story_id": story_id.strip(),
                 "story_version": story_version,
@@ -194,8 +194,8 @@ class PendingWordStore:
         if not isinstance(source_sentence, str) or not source_sentence.strip():
             raise PendingStoreError("source_sentence 必须是非空字符串")
         sentence = source_sentence.strip()
-        if word not in sentence.lower():
-            raise PendingStoreError(f"source_sentence 必须包含词 {word!r}")
+        if not _contains_word(sentence, word):
+            raise PendingStoreError(f"source_sentence 必须包含完整词 {word!r}")
         if story_id is not None and (not isinstance(story_id, str) or not story_id.strip()):
             raise PendingStoreError("story_id 必须是非空字符串或 null")
         if story_version is not None and (
@@ -250,9 +250,9 @@ class PendingWordStore:
                     if not isinstance(sentence, str) or not sentence.strip():
                         raise PendingStoreError(f"词 {word!r} 缺少有效 sentence 证据，拒绝收集")
                     sentence = sentence.strip()
-                    if word not in sentence.lower():
-                        raise PendingStoreError(f"词 {word!r} 不在 sentence 证据中，拒绝收集")
-                    if sentence.lower() not in raw_text.lower():
+                    if not _contains_word(sentence, word):
+                        raise PendingStoreError(f"词 {word!r} 不在 sentence 证据中（需完整单词匹配），拒绝收集")
+                    if not _contains_sentence(raw_text, sentence):
                         raise PendingStoreError(f"原句不在错误记录的原始 text 中，拒绝收集：{word!r}")
                     sources.append((word, {
                         "story_id": story_id.strip(),
@@ -324,10 +324,31 @@ def _coerce_now(now) -> str:
     return now
 
 
+def _normalize_apostrophes(text: str) -> str:
+    return text.replace("\u2019", "'").replace("\u2018", "'")
+
+
+def _contains_word(text: str, word: str) -> bool:
+    """完整英文单词匹配（忽略大小写，支持撇号形式），不做普通子串包含。"""
+    if not isinstance(text, str) or not isinstance(word, str) or not word:
+        return False
+    norm_text = _normalize_apostrophes(text)
+    norm_word = _normalize_apostrophes(word)
+    pat = re.compile(
+        r"(?<![A-Za-z])" + re.escape(norm_word) + r"(?![A-Za-z])",
+        re.IGNORECASE,
+    )
+    return bool(pat.search(norm_text))
+
+
+def _contains_sentence(raw_text: str, sentence: str) -> bool:
+    return _normalize_apostrophes(sentence).lower() in _normalize_apostrophes(raw_text).lower()
+
+
 def _find_sentence(text: str, needle: str) -> str:
     sentences = [s.strip() for s in SENTENCE_SPLIT_RE.split(text) if s.strip()]
     for s in sentences:
-        if needle.lower() in s.lower():
+        if _contains_word(s, needle):
             return s
     return ""
 

@@ -353,6 +353,64 @@ def s2_13_reload_new_instance_consistent():
     return "T16 新实例重启读取状态一致，后续审核可继续"
 
 
+def s2_14_full_word_boundary_matching():
+    d, p, st = fresh_store()
+    try:
+        st.collect_from_validation("taoyuan_oath", "s1", 1, "story", "The emperor smiled.", [{"word": "emperor"}], now=TS)
+        before = p.read_bytes()
+        # validation 路径：he 不得匹配 the；art 不得匹配 party
+        for word, text in (("he", "The emperor smiled."), ("art", "The party began.")):
+            try:
+                st.collect_from_validation("taoyuan_oath", "s2", 1, "story", text, [{"word": word}], now=TS2)
+                raise AssertionError(f"validation 子串误匹配未被拒绝：{word!r} in {text!r}")
+            except reading.ReadingDataError:
+                pass
+            assert p.read_bytes() == before
+        # parent_manual 路径同样严格
+        for word, sentence in (("he", "The emperor smiled."), ("art", "The party began.")):
+            try:
+                st.add_parent_word("taoyuan_oath", word, sentence, now=TS2)
+                raise AssertionError(f"parent_manual 子串误匹配未被拒绝：{word!r}")
+            except reading.ReadingDataError:
+                pass
+            assert p.read_bytes() == before
+        # 撇号形式 don't 可匹配 Don't
+        st.collect_from_validation(
+            "taoyuan_oath", "s2", 1, "story", "Don't worry about the test.", [{"word": "don't"}], now=TS2
+        )
+        rec = st.load()["words"].get("taoyuan_oath:don't")
+        assert rec is not None and rec["source_sentence"] == "Don't worry about the test."
+        before = p.read_bytes()
+        # failed_record 路径：he 不得匹配 the；art 不得匹配 party
+        bad_cases = [
+            ("he", "The emperor smiled.", "failed_draft_story", "unknown_words"),
+            ("art", "The party began.", "failed_draft_option", "option_boundary"),
+        ]
+        for word, sentence, stype, kind in bad_cases:
+            rec_bad = {"scene_id": "taoyuan_oath", "story_id": "sf", "attempts": [{"errors": [
+                {"kind": kind, "text": sentence, "unknown_words": [{"word": word, "sentence": sentence}]}
+            ]}]}
+            try:
+                st.collect_from_failed_record(rec_bad, now=TS2)
+                raise AssertionError(f"failed_record 子串误匹配未被拒绝：{word!r}")
+            except reading.ReadingDataError:
+                pass
+            assert p.read_bytes() == before
+        # 失败记录撇号形式可收集
+        ok_rec = {"scene_id": "taoyuan_oath", "story_id": "sf", "attempts": [{"errors": [
+            {"kind": "answer_option_boundary", "text": "Don't be afraid.", "unknown_words": [
+                {"word": "don't", "sentence": "Don't be afraid."}]}
+        ]}]}
+        st.collect_from_failed_record(ok_rec, now=TS2)
+        assert len(st.load()["words"]["taoyuan_oath:don't"]["sources"]) == 2
+        # 合法完整单词仍正常收集
+        st.collect_from_validation("taoyuan_oath", "s3", 1, "story", "A party began at noon.", [{"word": "party"}], now=TS2)
+        assert "taoyuan_oath:party" in st.load()["words"]
+    finally:
+        d.cleanup()
+    return "S2-R1 完整单词边界：he 不匹配 the、art 不匹配 party（validation/parent/failed 三路径），don't 匹配 Don't，合法词正常收集且非法整批不改文件"
+
+
 TESTS = [
     ("D2-3-S2-01 首次收集完整记录", s2_01_first_collect_creates_full_record),
     ("D2-3-S2-02 同来源幂等/新来源追加", s2_02_same_source_idempotent_new_source_appended),
@@ -367,6 +425,7 @@ TESTS = [
     ("D2-3-S2-11 失败诊断映射与证据规则", s2_11_failed_record_mapping_and_evidence_rules),
     ("D2-3-S2-12 写盘失败原文件不变", s2_12_atomic_failure_keeps_file_on_collect_and_review),
     ("D2-3-S2-13 重启读取一致", s2_13_reload_new_instance_consistent),
+    ("D2-3-S2-14 完整单词边界匹配（S2-R1）", s2_14_full_word_boundary_matching),
 ]
 
 
