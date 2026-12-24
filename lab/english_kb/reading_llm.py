@@ -39,8 +39,10 @@ class LLMError(Exception):
     ) -> None:
         self.error_code = error_code or self.default_error_code
         self.status_code = status_code
-        self.raw_message = str(message)
-        clean = redact_text(self.raw_message, secret=secret)
+        clean = redact_text(str(message), secret=secret)
+        # 安全约束：异常对象不得保存未经脱敏的原始消息；只保留脱敏后的文本。
+        self.message = clean
+        self.raw_message = clean
         super().__init__(clean)
 
 
@@ -164,6 +166,12 @@ def _validate_api_url(value: Any) -> list[str]:
         return ["api_url 不是合法 URL"]
     if parts.username is not None or parts.password is not None:
         return ["api_url 不允许包含用户名或密码等敏感信息"]
+    try:
+        port = parts.port
+    except ValueError:
+        return ["api_url 端口不合法（必须是 1–65535 的数字）"]
+    if port is not None and not (1 <= port <= 65535):
+        return ["api_url 端口不合法（必须是 1–65535 的数字）"]
     host = (parts.hostname or "").lower()
     if not host:
         return ["api_url 缺少主机名"]

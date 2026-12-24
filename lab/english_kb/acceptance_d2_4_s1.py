@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import FrozenInstanceError
 from pathlib import Path
+import subprocess
 import tempfile
 import threading
 import time
@@ -69,7 +70,6 @@ def test_01_template_valid_and_no_secret():
     assert isinstance(cfg, LLMConfig)
     assert cfg.provider == "openai_compatible"
     assert cfg.enabled is False
-    assert cfg.max_http_requests if False else True  # 不要求配置对象有该字段
     rep = repr(cfg)
     assert "api_key" not in rep.lower() or "api_key_env" in rep
     assert "sk-" not in rep
@@ -103,6 +103,10 @@ def test_03_api_url_rules():
     expect_config_error(base_config(api_url="ftp://example.com/v1"), "https")
     expect_config_error(base_config(api_url="https://example.com/a b"), "空白")
     expect_config_error(base_config(api_url=""), "api_url")
+    expect_config_error(base_config(api_url="https://example.com:99999/v1"), "端口")
+    expect_config_error(base_config(api_url="https://example.com:abc/v1"), "端口")
+    expect_config_error(base_config(api_url="https://example.com:0/v1"), "端口")
+    assert validate_llm_config(base_config(api_url="https://example.com:8443/v1")).api_url == "https://example.com:8443/v1"
 
 
 def test_04_ranges_and_bool_exclusion():
@@ -367,8 +371,14 @@ def test_16_generation_context_finally_restores_outer():
 
 def test_17_gitignore_and_template_no_local_config():
     gi = (BASE / ".gitignore").read_text(encoding="utf-8")
-    assert "reading_llm_config.json" in gi
-    assert not (BASE / "reading_llm_config.json").exists() or True
+    assert "reading_llm_config.json" in gi.splitlines()
+    assert TEMPLATE.exists()
+    proc = subprocess.run(
+        ["git", "check-ignore", "-q", "reading_llm_config.json"],
+        cwd=BASE,
+        capture_output=True,
+    )
+    assert proc.returncode == 0, "reading_llm_config.json 应被 git 忽略"
 
 
 def test_18_safe_dict_and_no_network_code():
@@ -382,6 +392,25 @@ def test_18_safe_dict_and_no_network_code():
     src = (BASE / "reading_llm.py").read_text(encoding="utf-8")
     for banned in ("urllib.request", "http.client", "socket.create_connection", "urlopen("):
         assert banned not in src, f"S1 不应包含网络访问代码：{banned}"
+
+
+def test_19_exception_object_never_stores_raw_secret():
+    secret = "raw-secret-123-SUPER-UNIQUE"
+    exc = LLMRequestError(f"request failed: {secret}", secret=secret)
+    assert secret not in str(exc)
+    assert secret not in repr(exc)
+    assert secret not in getattr(exc, "raw_message", "")
+    assert secret not in exc.message
+    assert secret not in repr(exc.args)
+    for key, value in exc.__dict__.items():
+        assert secret not in str(value), f"异常属性 {key} 泄露了明文密钥"
+    # 再检查各类异常与不同构造方式
+    for cls in (LLMConfigError, LLMTransportError, LLMResponseFormatError, LLMRequestError):
+        e = cls("Bearer " + secret, secret=secret)
+        assert secret not in str(e)
+        assert secret not in repr(e)
+        for value in e.__dict__.values():
+            assert secret not in str(value)
 
 
 def main():
