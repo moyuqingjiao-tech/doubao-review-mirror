@@ -286,8 +286,12 @@ def main():
                 assert st3 == 409 and body3["error"]["code"] == "attempt_conflict"
                 st4, body4 = cli.call("POST", "/api/reading/answers", req)
                 assert st4 == 200 and body4["attempt"] == body1["attempt"]
-                assert not (data_dir / "reading_progress.json").exists()  # D2-5-2 不持久化
-            check("09_attempt_id_idempotency_conflict_and_no_persistence", t09_idempotency_and_conflict)
+                # D2-5-3 起提交成功即持久化；同一 attempt_id 只保留一条记录，冲突不覆盖
+                progress = json.loads((data_dir / "reading_progress.json").read_text(encoding="utf-8"))
+                attempts = progress["children"]["default"]["attempts"]
+                assert len([k for k in attempts if k == "99999999-9999-4999-8999-999999999999"]) == 1
+                assert attempts["99999999-9999-4999-8999-999999999999"]["score"] == 2
+            check("09_attempt_id_idempotency_conflict_and_persistence", t09_idempotency_and_conflict)
 
             def t10_numeric_latest_version():
                 data = json.loads((data_dir / "reading_stories.json").read_text(encoding="utf-8"))
@@ -329,11 +333,13 @@ def main():
                 assert "if (state.loading) return;" in js and '${state.loading ? "disabled" : ""}' in js
             check("11_concurrent_generate_safe_and_frontend_guard", t11_concurrent_generate_no_corruption)
 
-            def t12_no_stage1_or_progress_files_created():
+            def t12_progress_persisted_but_no_stage1_writes():
                 names = {p.name for p in data_dir.iterdir()}
-                assert "reading_progress.json" not in names
+                assert "reading_progress.json" in names
+                progress = json.loads((data_dir / "reading_progress.json").read_text(encoding="utf-8"))
+                assert progress["schema_version"] == 1 and isinstance(progress["children"]["default"]["attempts"], dict)
                 assert "progress.json" not in names and "practice_log.jsonl" not in names
-            check("12_no_progress_or_stage1_writes_in_d2_5_2", t12_no_stage1_or_progress_files_created)
+            check("12_progress_persisted_but_no_stage1_writes", t12_progress_persisted_but_no_stage1_writes)
         finally:
             _stop(srv)
 

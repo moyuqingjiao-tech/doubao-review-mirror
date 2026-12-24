@@ -74,6 +74,9 @@ setReadingState();
 let resolvers = [];
 let fetchCalls = 0;
 ctx.fetch = (url, options) => {
+  if (String(url).includes("/history")) {
+    return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, attempts: [] }) });
+  }
   fetchCalls += 1;
   return new Promise((resolve) => resolvers.push({ resolve, url, options }));
 };

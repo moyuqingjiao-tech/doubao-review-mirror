@@ -4,7 +4,8 @@
 - 生成只调用现有 ReadingEngine.generate_story()，不复制/改写知识边界、重写、发布规则；
 - 前端不能直接读取磁盘 JSON，不能接触 API Key 或直接调用 LLM；
 - GET 故事公开视图隐藏 correct_option / evidence / check_report / attempt_records；
-- D2-5-2 只提供即时答题结果（内存幂等缓存），不持久化答题历史（D2-5-3 再做 reading_records.py）。
+- D2-5-3 起答题结果持久化到 reading_progress.json 的 children.<child_id>.attempts（由 reading_records.py 管理），
+  新增历史列表与单条记录查询 API；幂等记录跨服务重启有效，重启后仍可恢复原始结果。
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ import reading
 import reading_engine as eng
 import reading_llm
 import reading_pending
+import reading_records
 
 HERE = Path(__file__).resolve().parent
 FRONTEND_DIR = HERE / "frontend"
@@ -39,6 +41,7 @@ MODE_LIVE = "live"
 SCENE_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 STORY_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 ATTEMPT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+CHILD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 VERSION_RE = re.compile(r"^[1-9][0-9]*$")
 
 CONTENT_TYPES = {
@@ -54,6 +57,9 @@ ERROR_MESSAGES = {
     "invalid_answers": "请把三道题都选好再提交。",
     "invalid_attempt_id": "提交编号无效，请刷新页面后重试。",
     "attempt_conflict": "这次提交和之前的提交不一致，请重新作答。",
+    "attempt_not_found": "没有找到这次答题记录，请回到小书房重新查看。",
+    "records_corrupt": "学习记录暂时无法读取，请联系家长。",
+    "records_write_failed": "学习记录暂时无法保存，请稍后再试。",
     "story_not_found": "没有找到这篇故事，请回到首页重新选择。",
     "llm_not_configured": "AI 生成功能还没有配置好，请联系家长。",
     "generation_unavailable": "生成服务暂时不可用，本次没有生成故事，请稍后再试。",
@@ -159,6 +165,101 @@ def story_summary(story: dict) -> dict:
     }
 
 
+def _question_map(story: dict) -> dict[str, dict]:
+    out = {}
+    for q in story.get("questions", []):
+        if isinstance(q, dict) and isinstance(q.get("question_id"), str):
+            out[q["question_id"]] = q
+    return out
+
+
+def attempt_view(record: dict, story: dict) -> dict:
+    """把持久化记录与对应故事版本组合为结果视图；不重新判分、不重生成故事。"""
+    if not isinstance(record, dict):
+        raise ApiError(500, "records_corrupt")
+    qmap = _question_map(story)
+    raw_answers = record.get("answers")
+    if not isinstance(raw_answers, list):
+        raise ApiError(500, "records_corrupt")
+    answers = []
+    for item in raw_answers:
+        if not isinstance(item, dict) or not isinstance(item.get("question_id"), str) or not isinstance(item.get("selected_option"), str):
+            raise ApiError(500, "records_corrupt")
+        answers.append({"question_id": item["question_id"], "selected_option": item["selected_option"]})
+    raw_results = record.get("results")
+    if not isinstance(raw_results, list):
+        raise ApiError(500, "records_corrupt")
+    results = []
+    for item in raw_results:
+        if not isinstance(item, dict):
+            raise ApiError(500, "records_corrupt")
+        qid = item.get("question_id")
+        q = qmap.get(qid)
+        if q is None:
+            raise ApiError(500, "records_corrupt")
+        results.append({
+            "question_id": qid,
+            "question": q.get("question"),
+            "selected_option": item.get("selected_option"),
+            "correct_option": item.get("correct_option"),
+            "is_correct": item.get("is_correct"),
+            "evidence": item.get("evidence"),
+        })
+    return {
+        "attempt_id": record.get("attempt_id"),
+        "child_id": record.get("child_id", reading_records.DEFAULT_CHILD_ID),
+        "story_key": record.get("story_key") or _story_key(story),
+        "story_id": record.get("story_id"),
+        "story_version": record.get("story_version"),
+        "scene_id": record.get("scene_id") or story.get("scene_id"),
+        "story_title": record.get("story_title") or story.get("title"),
+        "submitted_at": record.get("submitted_at"),
+        "score": record.get("score"),
+        "total": record.get("total"),
+        "answers": answers,
+        "results": results,
+    }
+
+
+def history_summary(record: dict) -> dict:
+    if not isinstance(record, dict):
+        raise ApiError(500, "records_corrupt")
+    return {
+        "attempt_id": record.get("attempt_id"),
+        "story_id": record.get("story_id"),
+        "story_version": record.get("story_version"),
+        "story_key": record.get("story_key"),
+        "scene_id": record.get("scene_id"),
+        "story_title": record.get("story_title"),
+        "score": record.get("score"),
+        "total": record.get("total"),
+        "submitted_at": record.get("submitted_at"),
+    }
+
+
+def _parse_child_id(query: str) -> str:
+    child_id = reading_records.DEFAULT_CHILD_ID
+    for part in query.split("&") if query else []:
+        if not part:
+            continue
+        key, _, value = part.partition("=")
+        if key == "child_id":
+            child_id = unquote(value)
+    if not CHILD_ID_RE.fullmatch(child_id):
+        raise ApiError(400, "invalid_request")
+    return child_id
+
+
+def _map_records_error(err: reading_records.ReadingRecordsError) -> ApiError:
+    if err.code == "attempt_conflict":
+        return ApiError(409, "attempt_conflict")
+    if err.code == "invalid_child_id":
+        return ApiError(400, "invalid_request")
+    if err.code == "records_write_failed":
+        return ApiError(500, "records_write_failed")
+    return ApiError(500, "records_corrupt")
+
+
 def latest_stories(data: dict) -> list[dict]:
     """同一 story_id 按数值 version 取最大版本；再按 created_at 倒序展示。"""
     latest: dict[str, dict] = {}
@@ -236,7 +337,7 @@ class ReadingHTTPServer(ThreadingHTTPServer):
         self.frontend_dir = Path(frontend_dir) if frontend_dir is not None else FRONTEND_DIR
         self.generate_lock = threading.Lock()
         self.answer_lock = threading.RLock()
-        self.answer_cache: dict[str, dict] = {}
+        self.record_store = reading_records.ReadingRecordStore(self.data_dir / "reading_progress.json")
         super().__init__(address, handler)
 
 
@@ -320,6 +421,11 @@ class ReadingHandler(BaseHTTPRequestHandler):
                 self._send_api_error(err)
             else:
                 self._send_bytes(err.status, b"Not Found\n", "text/plain; charset=utf-8")
+        except reading_records.ReadingRecordsError as err:
+            if path.startswith("/api/reading"):
+                self._send_api_error(_map_records_error(err))
+            else:
+                self._send_bytes(500, b"Internal Server Error\n", "text/plain; charset=utf-8")
         except Exception:
             # 不向前端/日志泄漏堆栈、密钥或原始模型响应
             if path.startswith("/api/reading"):
@@ -334,6 +440,42 @@ class ReadingHandler(BaseHTTPRequestHandler):
         if path == "/api/reading/stories":
             data = _read_stories(self.server.data_dir / "reading_stories.json")
             return {"ok": True, "stories": latest_stories(data)}
+        if path == "/api/reading/history":
+            child_id = _parse_child_id(query)
+            records = self.server.record_store.list_attempts(child_id=child_id)
+            attempts = [history_summary(r) for r in records]
+            attempts.sort(
+                key=lambda a: (str(a.get("submitted_at") or ""), str(a.get("attempt_id") or "")),
+                reverse=True,
+            )
+            return {"ok": True, "mode": self.server.mode, "child_id": child_id, "attempts": attempts}
+        if path.startswith("/api/reading/attempts/"):
+            raw_aid = path[len("/api/reading/attempts/"):]
+            if not raw_aid or "/" in raw_aid or "\\" in raw_aid:
+                raise ApiError(400, "invalid_request")
+            attempt_id = unquote(raw_aid)
+            if not ATTEMPT_ID_RE.fullmatch(attempt_id):
+                raise ApiError(400, "invalid_attempt_id")
+            child_id = _parse_child_id(query)
+            record = self.server.record_store.get_attempt(attempt_id, child_id=child_id)
+            if record is None:
+                raise ApiError(404, "attempt_not_found")
+            data = _read_stories(self.server.data_dir / "reading_stories.json")
+            story_key = record.get("story_key") or f"{record.get('story_id')}#v{record.get('story_version')}"
+            story = data.get("stories", {}).get(story_key)
+            if not isinstance(story, dict):
+                raise ApiError(404, "story_not_found")
+            try:
+                reading.validate_story_structure(story)
+            except Exception:
+                raise ApiError(500, "internal_error")
+            return {
+                "ok": True,
+                "mode": self.server.mode,
+                "child_id": child_id,
+                "attempt": attempt_view(record, story),
+                "story": public_story(story),
+            }
         if path.startswith("/api/reading/stories/"):
             raw_sid = path[len("/api/reading/stories/"):]
             if not raw_sid or "/" in raw_sid or "\\" in raw_sid:
@@ -424,6 +566,9 @@ class ReadingHandler(BaseHTTPRequestHandler):
         attempt_id = body.get("attempt_id")
         if not isinstance(attempt_id, str) or not ATTEMPT_ID_RE.fullmatch(attempt_id):
             raise ApiError(400, "invalid_attempt_id")
+        child_id = body.get("child_id", reading_records.DEFAULT_CHILD_ID)
+        if not isinstance(child_id, str) or not CHILD_ID_RE.fullmatch(child_id):
+            raise ApiError(400, "invalid_request")
         story_id = body.get("story_id")
         if not isinstance(story_id, str) or not STORY_ID_RE.fullmatch(story_id):
             raise ApiError(400, "invalid_request")
@@ -462,16 +607,13 @@ class ReadingHandler(BaseHTTPRequestHandler):
             raise ApiError(400, "invalid_answers")
 
         normalized = [{"question_id": q["question_id"], "selected_option": selected[q["question_id"]]} for q in questions]
-        fingerprint = json.dumps(
-            {"story_id": story_id, "story_version": story_version, "answers": normalized},
-            ensure_ascii=False, sort_keys=True,
-        )
+        fingerprint = reading_records.make_fingerprint(story_id, story_version, normalized)
         with self.server.answer_lock:
-            cached = self.server.answer_cache.get(attempt_id)
-            if cached is not None:
-                if cached["fingerprint"] != fingerprint:
+            existing = self.server.record_store.get_attempt(attempt_id, child_id=child_id)
+            if existing is not None:
+                if reading_records.record_fingerprint(existing) != fingerprint:
                     raise ApiError(409, "attempt_conflict")
-                return copy.deepcopy(cached["response"])
+                return {"ok": True, "attempt": attempt_view(existing, story)}
 
             results = []
             score = 0
@@ -484,27 +626,28 @@ class ReadingHandler(BaseHTTPRequestHandler):
                     score += 1
                 results.append({
                     "question_id": qid,
-                    "question": q["question"],
                     "selected_option": choice,
                     "correct_option": correct,
                     "is_correct": is_correct,
                     "evidence": q["evidence"],
                 })
-            attempt = {
+            record = {
                 "attempt_id": attempt_id,
+                "child_id": child_id,
                 "story_key": key,
                 "story_id": story_id,
                 "story_version": story_version,
                 "scene_id": story.get("scene_id"),
                 "story_title": story.get("title"),
-                "submitted_at": _now_iso(),
+                "answers": normalized,
+                "results": results,
                 "score": score,
                 "total": len(questions),
-                "results": results,
+                "submitted_at": _now_iso(),
+                "source": "reading_front",
             }
-            response = {"ok": True, "attempt": attempt}
-            self.server.answer_cache[attempt_id] = {"fingerprint": fingerprint, "response": response}
-            return copy.deepcopy(response)
+            saved, _created = self.server.record_store.save_attempt(record)
+            return {"ok": True, "attempt": attempt_view(saved, story)}
 
     # -- static ----------------------------------------------------------
     def _serve_static(self, path: str):

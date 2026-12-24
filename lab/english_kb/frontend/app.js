@@ -12,9 +12,11 @@ const state = {
   loading: false,
   error: "",
   story: null,
+  history: [],
   answers: {},
   attemptId: null,
   result: null,
+  resultStory: null,
   submitting: false,
   submitError: "",
 };
@@ -68,9 +70,14 @@ async function refreshStories() {
   state.stories = data.stories || [];
 }
 
+async function refreshHistory() {
+  const data = await apiFetch("/history");
+  state.history = data.attempts || [];
+}
+
 async function init() {
   try {
-    const [sceneData] = await Promise.all([apiFetch("/scenes"), refreshStories()]);
+    const [sceneData] = await Promise.all([apiFetch("/scenes"), refreshStories(), refreshHistory()]);
     state.mode = sceneData.mode || "fake";
     state.scenes = sceneData.scenes || [];
     renderMode();
@@ -120,6 +127,18 @@ function renderHome() {
         </div>`).join("")
     : `<div class="empty-state">还没有故事。选一个喜欢的三国情节，生成第一篇英文故事吧。</div>`;
 
+  const historyRows = state.history.length
+    ? state.history.map((item) => `
+        <div class="story-row history-row card">
+          <div>
+            <h4>${escapeHtml(item.story_title)} <span class="story-meta">· 第 ${escapeHtml(item.story_version)} 版</span></h4>
+            <div class="story-meta">${escapeHtml((item.submitted_at || "").replace("T", " ").slice(0, 16))} · 得分 ${escapeHtml(item.score)} / ${escapeHtml(item.total)}</div>
+          </div>
+          <button class="secondary-btn" type="button" data-action="open-attempt"
+            data-attempt-id="${escapeHtml(item.attempt_id)}">查看结果</button>
+        </div>`).join("")
+    : `<div class="empty-state">还没有阅读记录。读完一篇故事并提交答案后，这里会保存你的成绩。</div>`;
+
   app.innerHTML = `
     ${state.error ? `<div class="error-banner" role="alert">${escapeHtml(state.error)}</div>` : ""}
     <section class="hero card">
@@ -134,6 +153,8 @@ function renderHome() {
     <section class="scene-grid">${sceneCards}</section>
     <div class="section-title"><h3>已生成的故事</h3><span>${state.stories.length} 篇</span></div>
     <section class="story-list">${storyRows}</section>
+    <div class="section-title"><h3>我的阅读记录</h3><span>${state.history.length} 条</span></div>
+    <section class="story-list history-list">${historyRows}</section>
   `;
 }
 
@@ -152,6 +173,7 @@ async function generateScene(sceneId) {
     state.answers = {};
     state.attemptId = newAttemptId();
     state.result = null;
+    state.resultStory = null;
     state.submitError = "";
     await refreshStories();
     renderRead();
@@ -175,11 +197,37 @@ async function openStory(storyId, version) {
     state.answers = {};
     state.attemptId = newAttemptId();
     state.result = null;
+    state.resultStory = null;
     state.submitError = "";
     renderRead();
   } catch (err) {
     state.loading = false;
     state.error = err.message;
+    renderHome();
+  }
+}
+
+async function openAttempt(attemptId) {
+  if (state.loading) return;
+  state.loading = true;
+  state.error = "";
+  state.result = null;
+  state.resultStory = null;
+  renderHome();
+  try {
+    const data = await apiFetch(`/attempts/${encodeURIComponent(attemptId)}`);
+    state.loading = false;
+    state.result = data.attempt;
+    state.resultStory = data.story;
+    state.story = data.story;
+    state.answers = {};
+    state.submitError = "";
+    renderResult();
+  } catch (err) {
+    state.loading = false;
+    state.error = err.message;
+    state.result = null;
+    state.resultStory = null;
     renderHome();
   }
 }
@@ -275,6 +323,13 @@ async function submitAnswers() {
     });
     state.submitting = false;
     state.result = data.attempt;
+    state.resultStory = story;
+    state.story = story;
+    try {
+      await refreshHistory();
+    } catch (err) {
+      // 结果已保存并展示；历史列表刷新失败不覆盖本次结果
+    }
     renderResult();
   } catch (err) {
     state.submitting = false;
@@ -314,7 +369,7 @@ function renderResult() {
     <section class="result-list">${cards}</section>
     <div class="result-actions">
       <button class="primary-btn" type="button" data-action="home">返回小书房</button>
-      <button class="secondary-btn" type="button" data-action="reread">再读一遍</button>
+      <button class="secondary-btn" type="button" data-action="reread">重新阅读</button>
     </div>
   `;
 }
@@ -326,12 +381,15 @@ app.addEventListener("click", (event) => {
   const action = target.dataset.action;
   if (action === "generate-scene") generateScene(target.dataset.scene);
   else if (action === "open-story") openStory(target.dataset.storyId, target.dataset.version);
+  else if (action === "open-attempt") openAttempt(target.dataset.attemptId);
   else if (action === "home") {
     state.error = "";
     state.story = null;
     state.result = null;
+    state.resultStory = null;
     renderHome();
   } else if (action === "reread") {
+    state.story = state.resultStory || state.story;
     state.answers = {};
     state.attemptId = newAttemptId();
     state.result = null;
@@ -351,6 +409,7 @@ brandHome.addEventListener("click", () => {
   state.error = "";
   state.story = null;
   state.result = null;
+  state.resultStory = null;
   renderHome();
 });
 brandHome.addEventListener("keydown", (event) => {
