@@ -27,6 +27,7 @@ import reading_engine as eng
 import reading_explain
 import reading_llm
 import reading_pending
+import reading_profile
 import reading_records
 
 HERE = Path(__file__).resolve().parent
@@ -70,6 +71,8 @@ ERROR_MESSAGES = {
     "explain_failed": "讲解暂时失败，可以再试一次。",
     "explain_unavailable": "讲解服务暂时不可用，可以稍后再试。",
     "explain_cache_corrupt": "讲解缓存文件已损坏，请联系家长处理。",
+    "profile_corrupt": "个性化设置文件已损坏，请联系家长处理。",
+    "profile_write_failed": "个性化设置暂时无法保存，请稍后再试。",
     "not_found": "没有找到这个接口。",
     "internal_error": "服务暂时出错，本次没有生成故事。",
 }
@@ -362,6 +365,7 @@ class ReadingHTTPServer(ThreadingHTTPServer):
         self.generate_lock = threading.Lock()
         self.answer_lock = threading.RLock()
         self.record_store = reading_records.ReadingRecordStore(self.data_dir / "reading_progress.json")
+        self.profile_store = reading_profile.ProfileStore(self.data_dir / "reading_profile.json")
         super().__init__(address, handler)
 
 
@@ -473,6 +477,8 @@ class ReadingHandler(BaseHTTPRequestHandler):
                 reverse=True,
             )
             return {"ok": True, "mode": self.server.mode, "child_id": child_id, "attempts": attempts}
+        if path == "/api/reading/profile":
+            return self._handle_profile_get(query)
         if path.startswith("/api/reading/attempts/"):
             raw_aid = path[len("/api/reading/attempts/"):]
             if not raw_aid or "/" in raw_aid or "\\" in raw_aid:
@@ -527,7 +533,30 @@ class ReadingHandler(BaseHTTPRequestHandler):
             return self._handle_explain_word()
         if path == "/api/reading/explain/sentence":
             return self._handle_explain_sentence()
+        if path == "/api/reading/profile":
+            return self._handle_profile_post()
         raise ApiError(404, "not_found")
+
+    # -- 第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星，只新增分支） ----
+
+    def _handle_profile_get(self, query: str) -> dict:
+        child_id = _parse_child_id(query)
+        try:
+            view = reading_profile.build_view(self.server.profile_store, self.server.record_store, child_id)
+        except reading_profile.ProfileError as err:
+            raise ApiError(err.status, err.code, err.message_zh)
+        return {"ok": True, "mode": self.server.mode, **view}
+
+    def _handle_profile_post(self) -> dict:
+        body = self._read_json_body()
+        allowed = {"child_id", "avatar_id", "theme_id", "companion_id"}
+        if set(body.keys()) - allowed:
+            raise ApiError(400, "invalid_request")
+        try:
+            view = reading_profile.update_view(self.server.profile_store, self.server.record_store, body)
+        except reading_profile.ProfileError as err:
+            raise ApiError(err.status, err.code, err.message_zh)
+        return {"ok": True, "mode": self.server.mode, **view}
 
     # -- 第二阶段 B1：阅读查词与句子讲解（只新增分支，不改既有路由语义） ----
 

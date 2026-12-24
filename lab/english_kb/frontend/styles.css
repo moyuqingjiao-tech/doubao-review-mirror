@@ -241,3 +241,95 @@ button:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none !importan
 .explain-degraded { margin: 6px 0 0; font-size: 13px; color: #b45309; }
 .explain-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .explain-error { margin-bottom: 8px; }
+
+/* 第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星；只新增，不改既有规则） */
+:root[data-theme="paper"] {
+  --ink: #1f2a44;
+  --muted: #667085;
+  --paper: #fffdf8;
+  --cream: #f6efe1;
+  --card: #ffffff;
+  --line: #e7ddc8;
+  --teal: #147d78;
+  --teal-dark: #0f615d;
+  --amber: #e7a53a;
+  --amber-soft: #fff4dd;
+}
+:root[data-theme="bamboo"] {
+  --ink: #1d2b22;
+  --muted: #55705f;
+  --paper: #f7fbf5;
+  --cream: #e8f2e6;
+  --card: #fbfef9;
+  --line: #cfe2cf;
+  --teal: #2f7a4a;
+  --teal-dark: #235c38;
+  --amber: #d99a2b;
+  --amber-soft: #f1f8ee;
+}
+:root[data-theme="night"] {
+  --ink: #e8ecf2;
+  --muted: #9aa4b2;
+  --paper: #1c212b;
+  --cream: #151a22;
+  --card: #1f2530;
+  --line: #333c4b;
+  --teal: #7aa2f7;
+  --teal-dark: #9db8f8;
+  --amber: #e7a53a;
+  --amber-soft: #2a2f3a;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+:root[data-theme="night"] .hero {
+  background: linear-gradient(120deg, rgba(31, 37, 48, 0.98), rgba(28, 33, 43, 0.94)), var(--card);
+}
+:root[data-theme="night"] .hero-note { color: #f0d9a8; border-color: #4a4130; }
+:root[data-theme="night"] .mode-badge { color: #f0d9a8; border-color: #4a4130; }
+:root[data-theme="night"] .site-footer { color: #8b95a5; }
+:root[data-theme="night"] .secondary-btn { background: #262d39; }
+:root[data-theme="night"] .secondary-btn:hover { background: #2f3745; }
+:root[data-theme="night"] .story-text { color: #dbe2ee; }
+:root[data-theme="night"] .option-item { background: #1c212b; }
+:root[data-theme="night"] .option-item:hover { background: #232a36; border-color: #4a5568; }
+:root[data-theme="night"] .option-item.selected { background: #233246; }
+:root[data-theme="night"] .empty-state { background: rgba(31, 37, 48, 0.55); }
+:root[data-theme="night"] .word-chip { background: #262d39; color: #b9c2d0; }
+:root[data-theme="night"] .question-no { background: #263042; }
+:root[data-theme="night"] .scene-tag { background: #263042; }
+:root[data-theme="night"] .result-badge { background: #1f3329; }
+:root[data-theme="night"] .result-badge.wrong { background: #3a2424; }
+:root[data-theme="night"] .evidence-box { background: #232a36; color: #b9c2d0; }
+:root[data-theme="night"] .error-banner { background: #3a2424; border-color: #5c3a3a; color: #f3b8b3; }
+:root[data-theme="night"] .explain-token:hover { background: #2b3445; }
+:root[data-theme="night"] .explain-sentence:hover { background: #232a36; }
+:root[data-theme="night"] .explain-hint,
+:root[data-theme="night"] .explain-empty,
+:root[data-theme="night"] .explain-pos,
+:root[data-theme="night"] .explain-line .label { color: #9aa4b2; }
+:root[data-theme="night"] .explain-pos { border-color: #333c4b; }
+:root[data-theme="night"] .explain-source { color: #8ab4f8; }
+:root[data-theme="night"] .explain-degraded { color: #e7a53a; }
+
+.profile-card { padding: 18px 20px; margin-bottom: 18px; }
+.profile-main { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.profile-badge { width: 48px; height: 48px; display: inline-grid; place-items: center; }
+.profile-badge-svg { width: 48px; height: 48px; display: block; }
+.profile-meta { flex: 1; min-width: 160px; }
+.profile-stars { font-size: 20px; font-weight: 800; }
+.profile-rule { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.profile-error { margin: 12px 0 0; }
+.profile-panel { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 12px; }
+.profile-group { display: grid; gap: 8px; }
+.profile-group-title { font-weight: 700; font-size: 14px; }
+.profile-choices { display: flex; flex-wrap: wrap; gap: 10px; }
+.profile-choice {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 12px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--paper); color: var(--ink); cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 600;
+}
+.profile-choice.selected { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(20, 125, 120, 0.25); }
+.profile-choice[disabled] { opacity: 0.6; cursor: not-allowed; }
+.profile-choice .profile-badge-svg { width: 28px; height: 28px; }
+.companion-line { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+.stars-line { margin-top: 6px; font-weight: 700; }

@@ -32,6 +32,19 @@ const state = {
     data: null,
     showTranslation: false,
   },
+  profile: {
+    loaded: false,
+    avatarId: "scholar_1",
+    themeId: "paper",
+    companionId: "owl",
+    stars: 0,
+    starRule: "",
+    options: { avatars: [], themes: [], companions: [] },
+    panelOpen: false,
+    saving: false,
+    error: "",
+    countedAttemptId: null,
+  },
 };
 
 function freshExplain(storyKey) {
@@ -335,7 +348,152 @@ async function init() {
     renderHome();
   } catch (err) {
     app.innerHTML = `<div class="error-banner">${escapeHtml(err.message)}</div>`;
+    return;
   }
+  try {
+    await refreshProfile();
+  } catch (err) {
+    // 个性化读取失败不阻塞首页
+  }
+  if (!state.story && !state.result) renderHome();
+}
+
+// --- 第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星） ---
+// 头像与伙伴只用前端内置静态模板按白名单 ID 渲染，绝不插入服务端返回的任意 SVG/HTML。
+const PROFILE_THEME_IDS = ["paper", "bamboo", "night"];
+
+const AVATAR_TEMPLATES = {
+  scholar_1: { glyph: "书", color: "#147d78" },
+  scholar_2: { glyph: "武", color: "#c94b4b" },
+  scholar_3: { glyph: "谋", color: "#237a57" },
+  scholar_4: { glyph: "画", color: "#e7a53a" },
+  scholar_5: { glyph: "乐", color: "#7a5cc4" },
+  scholar_6: { glyph: "游", color: "#2b6cb0" },
+};
+
+const COMPANION_TEMPLATES = {
+  owl: { glyph: "鸮", color: "#8a5a0a", line: "慢慢读，读懂比读快更重要。" },
+  fox: { glyph: "狐", color: "#c05621", line: "遇到不认识的词，点一下就好。" },
+  panda: { glyph: "熊", color: "#2f7a4a", line: "读完答三道题，星星会变多哦。" },
+};
+
+function profileBadgeSvg(kind, id) {
+  const table = kind === "avatar" ? AVATAR_TEMPLATES : COMPANION_TEMPLATES;
+  const tpl = Object.prototype.hasOwnProperty.call(table, id) ? table[id] : null;
+  const glyph = tpl ? tpl.glyph : "？";
+  const color = tpl ? tpl.color : "#667085";
+  return `<svg class="profile-badge-svg" viewBox="0 0 48 48" aria-hidden="true">` +
+    `<circle cx="24" cy="24" r="22" fill="${color}"></circle>` +
+    `<text x="24" y="31" text-anchor="middle" font-size="20" fill="#ffffff">${glyph}</text></svg>`;
+}
+
+function companionLine(id) {
+  const tpl = Object.prototype.hasOwnProperty.call(COMPANION_TEMPLATES, id) ? COMPANION_TEMPLATES[id] : null;
+  return tpl ? tpl.line : "";
+}
+
+function applyTheme(themeId) {
+  const id = PROFILE_THEME_IDS.includes(themeId) ? themeId : "paper";
+  const root = document.documentElement;
+  if (root && typeof root.setAttribute === "function") {
+    root.setAttribute("data-theme", id);
+    if (root.dataset) root.dataset.theme = id;
+  }
+  return id;
+}
+
+function applyProfile(data) {
+  const p = state.profile;
+  if (!data || typeof data !== "object") return;
+  p.loaded = true;
+  if (typeof data.avatar_id === "string") p.avatarId = data.avatar_id;
+  if (typeof data.theme_id === "string") p.themeId = data.theme_id;
+  if (typeof data.companion_id === "string") p.companionId = data.companion_id;
+  if (typeof data.stars === "number") p.stars = data.stars;
+  if (typeof data.star_rule === "string") p.starRule = data.star_rule;
+  if (data.options && typeof data.options === "object") {
+    p.options = {
+      avatars: Array.isArray(data.options.avatars) ? data.options.avatars : [],
+      themes: Array.isArray(data.options.themes) ? data.options.themes : [],
+      companions: Array.isArray(data.options.companions) ? data.options.companions : [],
+    };
+  }
+  p.error = "";
+  applyTheme(p.themeId);
+}
+
+async function refreshProfile() {
+  try {
+    const data = await apiFetch("/profile");
+    applyProfile(data);
+  } catch (err) {
+    state.profile.error = err.message || "个性化设置暂时读取失败。";
+  }
+}
+
+async function saveProfile(fields) {
+  if (state.profile.saving) return;
+  state.profile.saving = true;
+  state.profile.error = "";
+  if (!state.story && !state.result) renderHome();
+  try {
+    const data = await apiFetch("/profile", { method: "POST", body: JSON.stringify(fields) });
+    state.profile.saving = false;
+    applyProfile(data);
+  } catch (err) {
+    state.profile.saving = false;
+    state.profile.error = err.message || "保存失败，请再试一次。";
+  }
+  if (!state.story && !state.result) renderHome();
+}
+
+function renderProfilePanel() {
+  const p = state.profile;
+  const groups = [
+    { key: "avatars", field: "avatar_id", title: "头像", current: p.avatarId, kind: "avatar" },
+    { key: "themes", field: "theme_id", title: "主题", current: p.themeId, kind: "theme" },
+    { key: "companions", field: "companion_id", title: "伙伴", current: p.companionId, kind: "companion" },
+  ];
+  const blocks = groups.map((g) => {
+    const list = (p.options && p.options[g.key]) || [];
+    if (!list.length) {
+      return `<div class="profile-group"><span class="profile-group-title">${g.title}</span>` +
+        `<span class="submit-hint">正在读取可选项…</span></div>`;
+    }
+    const choices = list.map((item) => {
+      const id = String(item && item.id ? item.id : "");
+      const label = escapeHtml(item && item.label_zh ? item.label_zh : id);
+      const selected = id === g.current;
+      const badge = g.kind === "theme" ? "" : profileBadgeSvg(g.kind, id);
+      return `<button type="button" class="profile-choice${selected ? " selected" : ""}"` +
+        ` data-action="profile-pick" data-field="${g.field}" data-value="${escapeHtml(id)}"` +
+        `${p.saving ? " disabled" : ""}>${badge}<span>${label}</span></button>`;
+    }).join("");
+    return `<div class="profile-group"><span class="profile-group-title">${g.title}</span>` +
+      `<div class="profile-choices">${choices}</div></div>`;
+  }).join("");
+  return `<div class="profile-panel" data-profile-panel>${blocks}` +
+    `${p.saving ? `<div class="submit-hint">正在保存…</div>` : ""}</div>`;
+}
+
+function renderProfileCard() {
+  const p = state.profile;
+  return `
+    <section class="profile-card card" data-profile-card>
+      <div class="profile-main">
+        <span class="profile-badge">${profileBadgeSvg("avatar", p.avatarId)}</span>
+        <span class="profile-badge">${profileBadgeSvg("companion", p.companionId)}</span>
+        <div class="profile-meta">
+          <div class="profile-stars">⭐ ${escapeHtml(p.stars)} 颗星</div>
+          <div class="profile-rule">${escapeHtml(p.starRule || "每答对 1 题得 1 颗星")}</div>
+        </div>
+        <button class="secondary-btn" type="button" data-action="profile-toggle">
+          ${p.panelOpen ? "收起" : "换一换"}
+        </button>
+      </div>
+      ${p.error ? `<div class="error-banner profile-error" role="alert">${escapeHtml(p.error)}</div>` : ""}
+      ${p.panelOpen ? renderProfilePanel() : ""}
+    </section>`;
 }
 
 function renderMode() {
@@ -392,6 +550,7 @@ function renderHome() {
 
   app.innerHTML = `
     ${state.error ? `<div class="error-banner" role="alert">${escapeHtml(state.error)}</div>` : ""}
+    ${renderProfileCard()}
     <section class="hero card">
       <div>
         <p class="eyebrow">今日阅读 · 英语故事</p>
@@ -520,6 +679,7 @@ function renderRead() {
       <button class="back-link" type="button" data-action="home" ${state.submitting ? "disabled" : ""}>← 返回小书房</button>
       <h2>${escapeHtml(story.title)} <span class="read-meta">第 ${escapeHtml(story.version)} 版</span></h2>
       <div class="read-meta"><span>${escapeHtml(story.word_count)} 词</span><span>3 道理解题</span></div>
+      ${companionLine(state.profile.companionId) ? `<p class="companion-line">${escapeHtml(companionLine(state.profile.companionId))}</p>` : ""}
     </section>
     <div class="read-layout">
       <section>
@@ -581,6 +741,13 @@ async function submitAnswers() {
     state.result = data.attempt;
     state.resultStory = story;
     state.story = story;
+    // 星星只读派生：本次新增得分在本地按 attempt_id 去重累加，下一次打开面板会以服务端为准重算
+    const countedId = data.attempt && data.attempt.attempt_id;
+    const gained = data.attempt && typeof data.attempt.score === "number" ? data.attempt.score : 0;
+    if (countedId && state.profile.countedAttemptId !== countedId) {
+      state.profile.stars = (state.profile.stars || 0) + gained;
+      state.profile.countedAttemptId = countedId;
+    }
     try {
       await refreshHistory();
     } catch (err) {
@@ -620,6 +787,7 @@ function renderResult() {
       <p class="eyebrow">本次阅读结果</p>
       <div class="score-big">${escapeHtml(result.score)} / ${escapeHtml(result.total)}</div>
       <div class="score-sub">${allRight ? "全部答对，真棒！" : "看看下面的原文依据，再读一遍会更清楚。"}</div>
+      <div class="stars-line">⭐ 累计 ${escapeHtml(state.profile.stars)} 颗星</div>
     </section>
     <div class="section-title"><h3>${escapeHtml(result.story_title || "理解题结果")}</h3><span>提交于 ${escapeHtml((result.submitted_at || "").replace("T", " ").slice(0, 16))}</span></div>
     <section class="result-list">${cards}</section>
@@ -675,6 +843,19 @@ app.addEventListener("click", (event) => {
   } else if (action === "explain-close") {
     state.explain = freshExplain(state.explain.storyKey);
     renderRead();
+  } else if (action === "profile-toggle") {
+    state.profile.panelOpen = !state.profile.panelOpen;
+    state.profile.error = "";
+    renderHome();
+    if (state.profile.panelOpen) {
+      refreshProfile().then(() => {
+        if (!state.story && !state.result) renderHome();
+      });
+    }
+  } else if (action === "profile-pick") {
+    const field = target.dataset.field;
+    const value = target.dataset.value;
+    if (field && value) saveProfile({ [field]: value });
   }
 });
 

@@ -1,6 +1,6 @@
 # 目录清单（publish_mirror.py 自动生成，别手改）
 # 用途：网页版 GPT/Gemini 打不开 GitHub 目录页(tree)，需要目录结构时把这个文件的 blob 链接给它。
-# 目录：lab/english_kb    文件数（不含本清单）：80
+# 目录：lab/english_kb    文件数（不含本清单）：85
 
 路径	行数	字节	首行
 lab/english_kb/.gitignore	4	48	out/
@@ -30,6 +30,7 @@ lab/english_kb/acceptance_d2_5_2.py	468	27174	"""D2-5-2 专项验收：阅读最
 lab/english_kb/acceptance_d2_5_3.py	548	31583	"""D2-5-3 专项验收：答题记录持久化、历史列表、结果重开、重启幂等、损坏保护、并发安全。"""
 lab/english_kb/acceptance_d2_5_4.py	468	23680	"""D2-5-4 阅读前端集成验收与冻结：串联全链路、多故事/多版本、多次答题、刷新/重启、异常路径与冻结哈希。"""
 lab/english_kb/acceptance_d2_6_b1.py	927	46454	"""第二阶段 B1 验收：阅读查词与句子讲解（13 项）。
+lab/english_kb/acceptance_d2_6_g.py	763	34487	"""第二阶段 G 验收：个性化基础（头像 / 主题 / 伙伴 / 星星，15 项）。
 lab/english_kb/acceptance_step1.py	277	11422	"""第一步验收测验：逐条执行 GPT 与 Gemini 布置的 12 项黑盒任务并打印实际结果。
 lab/english_kb/acceptance_step2_phase1.py	630	34124	# -*- coding: utf-8 -*-
 lab/english_kb/demo.py	104	4226	"""第一步（知识底座）演示脚本。
@@ -51,9 +52,11 @@ lab/english_kb/docs/d2-5-4/04_progress_corrupt_error.png	347	151836	�PNG
 lab/english_kb/docs/d2-5-4/frozen_hashes.json	37	3317	{
 lab/english_kb/docs/phase2-b1/B1_IMPLEMENTATION_REPORT.md	101	11165	# 第二阶段 B1 实现交付说明（豆包，2026-12-24）
 lab/english_kb/docs/phase2-b1/frozen_hashes.json	160	8103	{
-lab/english_kb/frontend/app.js	702	25585	"use strict";
+lab/english_kb/docs/phase2-g/G_IMPLEMENTATION_REPORT.md	101	9250	# 第二阶段 G：个性化基础实现交付说明
+lab/english_kb/docs/phase2-g/frozen_hashes.json	176	8963	{
+lab/english_kb/frontend/app.js	883	33250	"use strict";
 lab/english_kb/frontend/index.html	28	882	<!doctype html>
-lab/english_kb/frontend/styles.css	243	10181	:root {
+lab/english_kb/frontend/styles.css	335	14373	:root {
 lab/english_kb/frontend_submit_lock_test.mjs	155	5619	import assert from "node:assert/strict";
 lab/english_kb/generate.py	90	4164	"""《三国演义》英语短文生成（第一步测试用的确定性模板版）。
 lab/english_kb/kb.py	709	31550	"""知识底座核心：词汇/语法档案 + 家长审核 + 知识边界检查。
@@ -69,9 +72,11 @@ lab/english_kb/reading_llm_config.example.json	13	355	{
 lab/english_kb/reading_llm_config.json	13	344	{
 lab/english_kb/reading_pending.py	567	25877	"""阶段2·阶段2 D2-3 S1：pending 词汇基础加载与原子保存。
 lab/english_kb/reading_pending_words.json	4	45	{
+lab/english_kb/reading_profile.json	4	44	{
+lab/english_kb/reading_profile.py	269	10789	"""第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星）。
 lab/english_kb/reading_progress.json	4	48	{
 lab/english_kb/reading_records.py	224	8932	"""D2-5-3：阅读答题记录持久化（reading_progress.json 的 children.<child_id>.attempts）。
-lab/english_kb/reading_server.py	833	36500	"""D2-5-2：阅读最小前端本地 HTTP 服务（薄适配层）。
+lab/english_kb/reading_server.py	862	38022	"""D2-5-2：阅读最小前端本地 HTTP 服务（薄适配层）。
 lab/english_kb/reading_stories.json	4	47	{
 lab/english_kb/samples_step2/practice_log.jsonl	17	11999	{"attempt_id": "c7e2b1ca5806412195465578c0888d2e", "qid": "689ae9ad8a704f52add52
 lab/english_kb/samples_step2/progress.json	1985	55422	{
