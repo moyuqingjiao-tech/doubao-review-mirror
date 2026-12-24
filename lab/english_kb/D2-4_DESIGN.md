@@ -1,0 +1,198 @@
+# D2-4 设计稿：真实 LLM 接入与儿童词汇边界防护
+
+- 状态：设计稿（只设计，不写实现代码）
+- 冻结基线：D2-3 已冻结 `29457705722734afff6ccc22e694eb6b675dd8bf`
+- 本阶段目标：把 FakeLLM 替换为可配置的真实 LLM 服务，同时保留 D2-1/D2-2/D2-3 已冻结的知识边界校验、重写状态机、发布条件和失败保护。
+- 本阶段不做：前端（D2-5）、阅读记录/作答历史（D2-6）、家长管理界面（D2-7）、听力（D2-8）、口语/发音纠正/ASR 评分、真实 LLM 工具调用或本地文件写入。
+
+## 1. 关键原则与安全边界
+
+1. **LLM 只负责生成内容，程序才是知识边界的裁判**：
+   - 真实 LLM 的输出只允许作为 `draft_text` 与 `questions` 候选文本进入既有 `parse_and_validate_schema`；
+   - `new_words`、`approved_words`、`whitelist`、`known_words` 等模型自报字段由 D2-2 严格 Schema 直接拒绝，不因接入真实模型而放宽；
+   - 故事正文与三道题的题干、全部选项必须经过 `reading.check_with_whitelist` + `kb.check_text` 的完整程序校验；
+   - `evidence` 必须是故事原文连续子串，正确选项必须在选项列表内；全部通过才可发布。
+2. **失败不发布**：网络异常、超时、限流、服务端错误、无效 JSON、Schema 不合法、三轮内容校验仍失败，均不得写入 `reading_stories.json`；只能按既有 `failed_attempts.jsonl` 规则记录失败诊断。
+3. **pending 隔离**：真实 LLM 超纲词只通过 D2-3 既有 `PendingWordStore.collect_from_failed_record()` 收集；不新增旁路，不改 `reading_pending_words.json` 结构。
+4. **不修改阶段1及 D2-1/D2-3 冻结行为**：不改 `kb.py`、`training.py`、阶段1数据；不调用 `kb.add_words()` / `confirm_word()`；不改 D2-1 的白名单/属格处理；不改 D2-3 的 pending 状态机、导出协议与失败日志保护逻辑。
+5. **密钥不进代码、不进日志、不进导出**：API 密钥只从环境变量读取，不写入任何仓库文件、异常消息、日志或导出 JSON。
+
+## 2. LLM Provider / Adapter 接口设计
+
+新增 `reading_llm.py`，提供与 `FakeLLM` 相同的调用形态，使 `ReadingEngine` 不需要感知底层是 Fake 还是真实模型。
+
+### 2.1 统一接口
+
+```python
+class LLMProvider(Protocol):
+    def generate(self, prompt: str, attempt: int) -> str: ...
+```
+
+- 返回值必须是模型生成的原始文本字符串（真实适配器返回可读文本内容；FakeLLM 保持现状返回 JSON 字符串或任意测试文本）。
+- 不提供工具调用、函数调用、文件访问、Shell 执行能力；真实适配器发送请求时不带 `tools`、`functions`、`tool_choice` 字段。
+- `attempt` 只用于测试观察与日志关联，Provider 不得改变重写语义；重写逻辑仍由 `ReadingEngine` 控制。
+- `FakeLLM` 保留在 `reading_engine.py` 或迁移包装，接口不变，D2-2 的 `FakeLLM(responses)` 用法与测试全部保持可用。
+
+### 2.2 首个真实适配器
+
+首个实现采用 **OpenAI 兼容 Chat Completions 协议** 的 HTTP 适配器 `OpenAICompatibleProvider`（标准库 `urllib.request` 实现，不新增第三方依赖）：
+
+- 配置项：`model`、`api_url`（完整 chat/completions 地址或 base_url，最终统一拼接为完整 URL）、`api_key_env`（默认 `READING_LLM_API_KEY`）、`timeout_seconds`、`max_transport_retries`、`temperature`、`max_output_tokens`。
+- 读取密钥：优先读取环境变量 `api_key_env`；只保存在实例内存中，不打印、不 `repr`、不落盘。
+- 请求头：`Authorization: Bearer <key>` 只存在于请求对象内；任何异常消息只包含 HTTP 状态码/类型/去敏摘要，不包含请求头、密钥、完整 prompt。
+- 响应解析：从响应 JSON 中读取 `choices[0].message.content` 字符串；若返回非字符串、空字符串、包含 `tool_calls`、多 choice 异常或缺少字段，抛 `LLMResponseFormatError`，其消息只描述结构错误，不回显整个响应体。
+- 仅接受 HTTP 200 响应；非 200 映射为明确异常类型（见第 5 节）。
+
+## 3. 模型配置与密钥管理
+
+新增非敏感配置模板 `reading_llm_config.example.json`（仓库中可存在，无密钥）与本地运行时配置 `reading_llm_config.json`（加入 `.gitignore` 或不提交）：
+
+```json
+{
+  "schema_version": 1,
+  "enabled": false,
+  "provider": "openai_compatible",
+  "model": "replace-with-model-name",
+  "api_url": "https://example.invalid/v1/chat/completions",
+  "api_key_env": "READING_LLM_API_KEY",
+  "timeout_seconds": 30,
+  "max_transport_retries": 1,
+  "temperature": 0.4,
+  "max_output_tokens": 800
+}
+```
+
+配置校验（加载时集中执行，非法配置在发起网络请求前抛 `LLMConfigError` / `ReadingDataError`）：
+
+- `schema_version == 1` 且排除 `bool`；
+- `provider` 仅允许 `openai_compatible`（第一版只接一个真实适配器，接口保持可替换）；
+- `model` 非空字符串；
+- `api_url` 为 `http://` 或 `https://` URL；真实环境默认要求 `https://`，仅本机测试允许 `http://127.0.0.1`；
+- `api_key_env` 为非空字符串，且值本身不得看起来像密钥（不强制格式，只约定它存的是环境变量名，不是密钥本体）；
+- `timeout_seconds` 为 1–120 的整数/数字（排除 `bool`）；
+- `max_transport_retries` 为 0–2 的整数（排除 `bool`）；
+- `temperature` 为 0–2 的数字（排除 `bool`）；
+- `max_output_tokens` 为 64–4000 的整数（排除 `bool`）；
+- 必需环境变量缺失时，在 `generate()` 前抛 `LLMConfigError`，不尝试匿名请求；日志与界面只提示变量名，不提示任何密钥片段；
+- 禁止把密钥写进 `reading_llm_config.json`、Git、测试代码、环境变量转储或任何导出文件；验收脚本用假环境变量名与本地 mock server 测试。
+
+## 4. 真实 LLM 输出格式与严格解析
+
+真实模型输出与 FakeLLM 共用 D2-2 冻结的严格解析器：
+
+1. `OpenAICompatibleProvider.generate()` 只负责取回 `content` 字符串；
+2. `ReadingEngine.generate_story()` 将该字符串交给既有 `parse_and_validate_schema(raw)`；
+3. 仅允许顶层键 `draft_text`、`questions`；每题仅允许 `question`、`options`、`correct_option`、`evidence`；出现 `new_words` 等任何额外键直接判 Schema 失败；
+4. JSON 解析采用严格 `json.loads`（不剥离 Markdown 代码围栏、不做猜测式提取、不自动修复），代码围栏/前后解释文字均按非法 JSON 记录并进入重写；
+5. 后续 D2-2 校验不变：故事 50–100 词、恰 3 题、每题恰 3 个互异非空选项、正确选项在选项内、evidence 原文连续子串、白名单专名遮蔽与超纲词/语法边界检查。
+
+## 5. D2-2 状态机接入方式
+
+- `ReadingEngine.__init__(..., llm)` 保持不变：传入实现 `.generate(prompt, attempt)` 的对象即可；FakeLLM 与真实 Provider 可互换。
+- `generate_story(scene_id, story_id=None, pending_store=None)` 保持 D2-2/D2-3 流程：
+  1. 读取 `max_attempts` 并经 `_effective_max_attempts()` 强制为 1–3（排除 bool，D2-2 冻结）；
+  2. 最多 3 轮内容生成（初稿 + 最多 2 次重写）；每轮调用 `llm.generate(prompt, attempt)`；
+  3. 解析 Schema + 完整校验；全部通过才按 `story_id#v{n}` 不可覆盖发布；
+  4. 校验失败时用 `build_rewrite_prompt` 带超纲词/语法/超纲题证据构造重写 prompt，整篇重新检查；
+  5. 3 轮仍失败：写 `failed_attempts.jsonl`（带 `failure_id`，经 `reading_pending.append_failed_attempt`）；若传入 `pending_store`，通过 `collect_from_failed_record()` 收集程序发现的超纲词；不写故事库；
+  6. 成功路径不写 pending、不写失败日志。
+- **Provider 异常接入**：`LLMProviderError` 分两类：
+  - `LLMTransportError`（超时、网络失败、限流/5xx 在 transport 重试耗尽后）：不伪造模型输出，不进入内容重写；立即终止本次生成，记录可读失败日志（`type=failed_generation`，`failure_id`，`attempts` 含已发生的轮次及一条 `llm_transport` 错误摘要），不发布故事；若传了 `pending_store`，只收集前面轮次程序已产生的有效超纲词证据，不凭空造词；
+  - 无效 JSON / Schema 错误 / 内容超纲属于内容错误，继续按 D2-2 最多 3 轮内容重写处理，不因真实模型输出格式差而放宽。
+- 兼容性：D2-2 的 FakeLLM 14 项测试、D2-3 的 17 项测试与阶段回归必须全部保持通过。
+
+## 6. 超纲词校验与重写机制
+
+- 继续使用 `reading.check_with_whitelist(kb, text, glossary, scene_id)` 作为唯一边界校验入口：
+  - 专名只允许由 `scene_glossary.json` 注入的 `allowed_names`（含 `'s` / `s'` 属格）；LLM 不得自报白名单；
+  - 正文、题干、每个选项全部单独检查；
+  - `unknown_words`、`grammar_flags` 按 D2-2 既有结构记录；
+- 重写 prompt 继续由 `build_rewrite_prompt` 生成，必须包含超纲词、原句证据、超纲语法与题目超纲证据；
+- 最多两次重写由 `_effective_max_attempts()` 和循环上限控制，不因 Provider 内部重试而增加内容轮次；真实模型两轮重写仍失败即写入失败日志，不发布。
+- 失败草稿收集严格沿用 D2-3：只收集 `unknown_words`/`question_boundary`/`option_boundary`/`answer_option_boundary` 中带有效 `word` 与 `sentence` 且原句在原始 `text` 中的证据；`grammar_flags`/schema/word_count/structure 不收集；`story_version=null`；完整单词边界匹配。
+
+## 7. 超时、限流、重试与错误处理
+
+### 7.1 错误分类
+
+| 类型 | 触发 | 处理 |
+|---|---|---|
+| `LLMConfigError` | 配置非法、环境变量缺失 | 生成前报错，不发请求、不写故事库；调用方可直接修正配置 |
+| `LLMTransportError` | 连接失败、DNS、超时、429、5xx | 在 `max_transport_retries` 内按小退避重试；耗尽后终止生成、写失败日志、不发布 |
+| `LLMResponseFormatError` | HTTP 200 但响应结构不合法、`content` 非字符串/空、存在 `tool_calls` | 视为一次内容失败（不给模型猜测式修补），由内容状态机决定是否重写，最多 3 轮 |
+| `LLMRequestError`（4xx 除 429） | 鉴权失败、参数错误、模型名不存在 | 不重试，立即终止，不写故事库；错误消息不含密钥和完整请求体 |
+
+### 7.2 有界重试（防无限循环）
+
+- 内容轮次硬上限：`max_attempts` 最多 3（D2-2 冻结）；
+- 传输重试硬上限：`max_transport_retries` 最多 2（每次内容轮最多 1+2=3 次 HTTP 请求）；
+- 全流程 HTTP 请求总数硬上限：`3 × (1 + max_transport_retries) ≤ 9`，不提供无上限重试参数；
+- 仅对超时/连接重置/429/5xx 做传输重试，短暂退避（例如 0.5s、1s；测试中可注入零等待）；4xx 鉴权/参数错误不重试；
+- 每次重试与失败都只记录去敏错误类别/状态码/耗时（可选），不记录密钥、Authorization header、完整 prompt 或完整模型响应。
+
+### 7.3 超时与资源保护
+
+- 每次 HTTP 请求使用 `timeout_seconds`；超时异常统一转为 `LLMTransportError`；
+- 限制响应读取大小（例如 1 MB 上限），超过按 `LLMResponseFormatError` 处理，避免恶意/异常超大响应耗尽内存；
+- 不使用流式输出（第一版简化实现，降低部分输出与失败恢复复杂度）。
+
+## 8. 成本控制与请求日志
+
+- 通过 `max_output_tokens`、`timeout_seconds`、`max_transport_retries`、`max_attempts ≤ 3` 做硬上限控制；默认 `max_output_tokens=800`、`temperature=0.4`；
+- 记录最小化运行日志（可选）：时间、provider、model、attempt、HTTP 状态、耗时、是否成功；**不记录** API 密钥、Authorization 头、完整 prompt、完整模型原始响应；
+- 失败日志沿用 D2-2/D2-3 的 `raw_response_preview` 截断策略（最多 1000 字符），但必须经过脱敏：若配置了密钥字符串，替换为 `[REDACTED]`；不额外扩大预览长度；
+- 不把 token 用量写入阶段1数据或导出文件；若 Provider 返回 usage，仅可作为调试指标保留在内存/可选脱敏日志，不进 `reading_stories.json` / `reading_pending_words.json` / `reading_kb_export.json`。
+
+## 9. 测试方案与验收标准
+
+### 9.1 单元/模拟测试（默认不联网、不需要真实密钥）
+
+1. Provider 接口隔离：FakeLLM 与 `OpenAICompatibleProvider` 均可注入 `ReadingEngine`；用相同响应序列得到一致结果；
+2. 配置校验：缺环境变量、非法 URL、`bool` 冒充 int、超范围 timeout/retries/tokens 等全部在发请求前报错；
+3. 密钥安全：不出现于异常消息、日志、配置模板、导出文件；异常响应体脱敏；请求头不落盘；
+4. 网络异常：mock server/传输层覆盖超时、429、500、连接失败；重试次数有上限且不无限循环；耗尽后不发布、失败日志可读；
+5. 4xx 鉴权/参数错误不重试、立即终止、不发布；
+6. 响应解析：合法 JSON 成功发布；非法 JSON、Markdown 围栏、缺字段、额外字段（`new_words` 等）、`tool_calls` 均被拒绝并按内容失败处理；
+7. 边界与重写：mock 真实模型响应依次含超纲词/语法/题目超纲，验证最多 2 次重写、整篇重检、三轮失败只写日志并可选收集 pending、不发布；
+8. 完整回归：D2-1 17/17、D2-2 14/14、D2-3 17/17、S1–S3、阶段2阶段1 19/19、阶段1 12/12、test_kb 30 OK。
+
+### 9.2 真实模型人工抽样验收（由用户在本地提供密钥后执行）
+
+由环境变量 `READING_LLM_LIVE_TEST=1` + `READING_LLM_API_KEY` 显式开启，输出只写独立临时目录/验收报告，不进仓库密钥、不污染正式数据；至少覆盖：
+
+- 正常故事：一次生成合格并发布 `story#v1`；
+- 专名：正确使用场景白名单专名（含属格）通过；非白名单大写专名被拒并进入重写/失败记录；
+- 超纲词：出现超纲词时被程序检测、带证据重写；两轮重写仍失败不发布，失败日志与 pending 收集符合 D2-3；
+- 题目质量：题干/选项/正确答案/evidence 全部过边界与原文子串校验；
+- 连续重写失败：三次均不合格或传输失败时，故事库不新增、失败日志带 `failure_id`，无半成品。
+
+验收项对应 GPT 表格：接口隔离、输出格式、知识边界、自动重写、失败保护、pending 隔离、异常处理、安全性、回归、真实模型抽样，全部满足才可冻结 D2-4。
+
+## 10. 文件变更清单与明确禁止修改范围
+
+| 文件 | 类型 | 职责 |
+|---|---|---|
+| `reading_llm.py` | 新增 | `LLMProvider` 接口、配置校验、`LLMConfigError`/`LLMTransportError`/`LLMResponseFormatError`、`OpenAICompatibleProvider`、密钥/日志脱敏工具 |
+| `reading_llm_config.example.json` | 新增 | 非敏感配置模板（不含密钥；`enabled=false`） |
+| `reading_engine.py` | 最小修改 | 接入 Provider 异常处理与脱敏预览；保持 D2-2/D2-3 状态机与校验规则不变；FakeLLM 兼容 |
+| `acceptance_d2_4.py` | 新增 | D2-4 模拟/单元验收（默认不联网）；含真实模型 gated 抽样入口说明 |
+| `D2-4_DESIGN.md` | 新增（本文件） | 设计稿 |
+| `reading_llm_config.json`（可选本地配置） | 不提交 | 本地运行时非敏感配置；`.gitignore` 排除或仅本地存在 |
+
+**不修改**：`kb.py`、`training.py`、阶段1数据文件（`training_config.json`、`training_meanings.json`、`samples_step2/progress.json`、`samples_step2/practice_log.jsonl` 等）、`reading.py` 白名单与属格逻辑、D2-1/D2-2/D2-3 已冻结测试与数据格式；不新增真实 LLM 工具调用；不写前端。
+
+## 11. 分步实施计划（每步独立固定 SHA，GPT 审查后进入下一步）
+
+- **D2-4-S1（Provider 接口与配置）**：新增 `reading_llm.py` 接口、配置加载与校验、配置模板、错误类型与脱敏工具；不改网络请求；附配置/接口单测。
+- **D2-4-S2（真实 LLM 适配器与输出解析）**：实现 `OpenAICompatibleProvider`（HTTP/响应提取/超时/有限重试/错误映射/响应大小限制），严格输出解析沿用 D2-2；用本地 mock server 测试，不需要真实密钥。
+- **D2-4-S3（状态机衔接、异常处理与知识边界防护）**：`ReadingEngine` 接入 Provider 异常与脱敏预览；保持三轮内容重写、成功发布、失败日志、pending 收集；补模拟端到端测试与全量回归。
+- **D2-4-S4（完整验收与真实模型抽样）**：`acceptance_d2_4.py` 全量模拟验收 + 在用户本地密钥下执行真实模型人工抽样，提交报告与固定 SHA，GPT 最终审核冻结。
+
+## 12. 待 Gemini 二审重点
+
+1. LLM 是否可能绕过知识边界校验（含 Schema 投毒、白名单自报、题干/选项遗漏、evidence 伪造）；
+2. 模型输出是否可能污染 KB 或 pending（含失败日志/预览/导出）；
+3. 重试是否可能无限循环或成本失控（内容轮次与传输重试边界）；
+4. 网络异常/格式异常是否可能发布不完整故事；
+5. 密钥是否可能泄露到日志、异常、导出或仓库；
+6. 是否存在不必要的复杂化（第一版是否保持最小可运行）。
