@@ -1,6 +1,6 @@
 # 目录清单（publish_mirror.py 自动生成，别手改）
 # 用途：网页版 GPT/Gemini 打不开 GitHub 目录页(tree)，需要目录结构时把这个文件的 blob 链接给它。
-# 目录：lab/english_kb    文件数（不含本清单）：79
+# 目录：lab/english_kb    文件数（不含本清单）：80
 
 路径	行数	字节	首行
 lab/english_kb/.gitignore	4	48	out/
@@ -13,6 +13,7 @@ lab/english_kb/D2-5-2_ACCEPTANCE_REPORT.md	127	9077	# D2-5-2 验收报告：本�
 lab/english_kb/D2-5-3_ACCEPTANCE_REPORT.md	155	9886	# D2-5-3 验收报告：答题记录持久化、历史列表与结果重开
 lab/english_kb/D2-5-4_ACCEPTANCE_REPORT.md	90	8931	# D2-5-4 集成验收报告：阅读 MVP 整体验收与冻结候选
 lab/english_kb/PHASE2_B1_DESIGN.md	184	12850	# 第二阶段 B1 设计稿：阅读查词与句子讲解（本地优先 + LLM 兜底）
+lab/english_kb/PHASE2_G_DESIGN.md	138	7792	# 第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星）设计稿 v1
 lab/english_kb/README.md	123	7926	# 第一步：知识底座（English KB MVP）
 lab/english_kb/acceptance_d2_1.py	336	14922	"""阶段2·阶段2 D2-1 实跑验收：白名单、属格处理、数据骨架与阶段1隔离。"""
 lab/english_kb/acceptance_d2_2.py	357	16555	"""阶段2·阶段2 D2-2 实跑验收：FakeLLM + 完整校验状态机（不接真实 LLM）。"""
