@@ -1,0 +1,237 @@
+# 第二阶段 A 设计稿（v1）：家长资料导入 —— 文本类资料导入与审核数据层
+
+- 状态：待审阅（设计稿，不写实现代码）
+- 冻结基线：F 已正式冻结，固定镜像 SHA `552c8187c122e49c0fedd8ceedec16fc5106b814`；私仓提交 `f20127f`
+- A 基线 = F 冻结清单 43 项（38 不变 + 3 修改 + 2 新增，见 `docs/phase2-f/frozen_hashes.json`）
+- 本阶段定位：GPT 裁定总路线中「F 学习报告 → **A 家长资料导入** → D 家长工作台 → C 听力 → E 诊断补弱 → H 小程序」的一环；A 与 D 合并为家长工作台，A 负责数据层与 API，D 负责界面
+- 本轮范围：只做 **A1（文本类资料导入 + 审核 + 导出候选）**，不做文件上传（multipart）、不做 Excel/Word/PDF、不做 LLM 抽取、不做 OCR
+
+## 1. 现状盘点（设计必须对齐的真实契约）
+
+| 事实 | 出处 | 对 A 的含义 |
+|---|---|---|
+| 阶段1 已有家长文本词汇解析 `kb.import_word_text(text, source)`：页码/标题/整句/疑似拆词分别进 `skipped`/`needs_review`，其余走 `add_words`（强制 pending，不提供 status 参数） | `kb.py` L285–L366 | A 的解析判定必须**逐条对齐**这套规则，避免同一份资料两处判定不一致；但 A 不调用 kb（见 §9） |
+| 阶段1 KB 状态只来自 `kb.KnowledgeBase.from_seed()`，仓库内**没有** KB 持久化数据文件；`kb.save(path)`/`kb.load(path)` 只在验收里对临时路径使用 | `kb.py` L700–L706、`acceptance_step1.py` | 「家长确认后进正式档案」目前**没有可写的持久化落点**；A1 只能产出候选导出文件，入库需另行授权（§10 问题①） |
+| D2-3 pending 隔离层已冻结：`pending_id = f"{scene_id}:{word_norm}"`，`source_type` 白名单为 `story / question / option / failed_draft_story / failed_draft_question / failed_draft_option / parent_manual`，**不含** `parent_import` | `D2-3_DESIGN.md` §2.1–§2.2、`reading.py`、`reading_pending.py` | A1 不得改 `reading.py` / `reading_pending.py`，因此**不写 pending**（§10 问题②） |
+| 服务端全局请求体上限 `MAX_BODY_BYTES = 64 * 1024`，超限返回 413 `payload_too_large` | `reading_server.py` L39、L402–L423 | 导入内容走 JSON body，单次导入文本上限必须小于 64KB（§6.4 定为 32,000 字符） |
+| child_id 解析统一走 `_parse_child_id`（`CHILD_ID_RE = ^[A-Za-z0-9_-]{1,64}$`，默认 `default`）；单孩子不做账户体系 | `reading_server.py` L268–L278、GPT 裁定 | 导入记录按 child_id 分桶，沿用同一校验 |
+| F/G/B1 三份冻结记录必须保持原样，任何回归都要 try/finally 逐字节恢复；且 B1 验收会重写自己的冻结记录、G 的基线读它，回归顺序必须先 G 后 B1 | F 冻结裁定、`acceptance_d2_6_f.py` t14 | A 的回归沿用同一顺序与恢复逻辑（§12） |
+
+## 2. 分档路线（本轮只做 A1）
+
+| 档 | 内容 | 难度 | 本轮 |
+|---|---|---|---|
+| A1 | 文本类资料（粘贴文本 / `.txt` / `.csv` 内容）导入 → 草稿 → 家长逐条审核 → 导出候选 | 易 | ✅ 本轮 |
+| A2 | `.xlsx` / `.docx`（stdlib `zipfile` + XML 解析，provenance 到单元格/段落） | 中 | ❌ 后续 |
+| A3 | 文本 PDF（需第三方库，本机依赖情况未确认） | 中 | ❌ 后续 |
+| A4 | LLM 辅助抽取词汇/语法/句型（结果一律进草稿区，禁止模型自报直接入库） | 中 | ❌ 后续 |
+| A5 | 图片 / 扫描件 OCR | 高 | ❌ 后续 |
+
+## 3. 本阶段边界
+
+**做**：
+1. 新增 `reading_import.py`：导入解析、草稿存储、审核状态机、候选导出；
+2. 新增数据文件 `reading_imports.json`（空骨架入库，与既有数据骨架一致）；
+3. `reading_server.py` 新增导入相关路由（唯一被修改的既有文件）；
+4. 新增 `acceptance_d2_6_a.py` 验收脚本。
+
+**不做**（越界即视为违反授权边界）：
+- 不改 `kb.py`、`training.py`、`reading.py`、`reading_pending.py`、`reading_engine.py`、`reading_records.py`、`reading_profile.py`、`reading_report.py`、`reading_explain.py`、`reading_llm.py`；
+- 不改前端（`frontend/app.js`、`frontend/styles.css`、`frontend/index.html`）——界面留给 D 家长工作台（§10 问题⑤）；
+- 不写 KB、不写 pending、不写 `reading_stories.json` / `reading_progress.json` / `reading_profile.json` / 讲解缓存；
+- 不做文件上传（multipart/form-data）、不落盘家长原文全文、不执行资料里的任何内容；
+- 不调用任何模型（真实模型调用为零，模拟测试不得描述为真实模型测试）。
+
+## 4. 数据结构（`reading_imports.json`）
+
+顶层：`{"schema_version": 1, "children": {"<child_id>": {"imports": {"<import_id>": <import 记录>}}}}`
+
+### 4.1 import 记录
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `import_id` | string | `imp_` + `sha256(f"{child_id}\n{filename}\n{content}")[:16]`；同 (child_id, filename, content) 重复提交幂等 |
+| `child_id` | string | 与桶一致；必须匹配 `CHILD_ID_RE` |
+| `filename` | string | 展示与溯源用；剥离路径（禁止 `/`、`\`、`..`），长度 ≤ 120，禁止控制字符 |
+| `format` | string | `text` / `csv`（由 `format` 参数给出，缺省按扩展名推断，无扩展名按 `text`） |
+| `content_sha256` | string | 原文 SHA-256（不存原文全文） |
+| `content_chars` | int | 原文字符数 |
+| `line_count` | int | 原文行数 |
+| `created_at` | string | ISO8601 带时区（`+08:00`） |
+| `stats` | object | `{lines, word_items, needs_review_items, sentence_items, skipped_items}` |
+| `items` | list | 草稿条目，按解析顺序；上限见 §6.4 |
+
+### 4.2 item 记录
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `item_id` | string | `f"{import_id}:{seq:04d}"`，`seq` 为解析顺序序号（从 1 起） |
+| `kind` | string | `word` / `needs_review` / `sentence` / `skipped` |
+| `word` | string/null | 规范化单词：`strip().lower()`，必须匹配 `^[a-z]+(?:'[a-z]+)?$`；非 `word`/`needs_review` 为 null |
+| `meaning` | string | 家长资料里的释义原文（可为空字符串）；不做清洗、不翻译 |
+| `alt_meanings` | list | 同词多行且释义不同时追加（去重、保持出现顺序） |
+| `conflict` | bool | `alt_meanings` 非空时为 true |
+| `text` | string | `sentence` 草稿的整行文本；其他 kind 为 null |
+| `reason` | string | `needs_review` / `skipped` 的原因码（`suspected_split_word` / `page_number` / `header` / `sentence_like` / `invalid_word` / `too_long`）；`word`/`sentence` 为空串 |
+| `sources` | list | 至少 1 条：`{"line_no": int, "raw_line": string}`；`raw_line` 为原文行，**截断到 200 字符**（超出加 `…`） |
+| `status` | string | `pending` / `approved` / `rejected` |
+| `reviewed_at` | string/null | 审核时间；未审核为 null |
+| `review_note` | string | 家长备注，默认空字符串 |
+
+### 4.3 兼容读取
+
+文件不存在按空骨架处理（不落盘）；存在但 `schema_version` 非 1（含 bool）、`children` 非 dict、桶或 import 结构非法、item 字段类型非法 → 抛 `ImportError(code="import_corrupt")`，**不覆盖、不清空、不静默重建**。
+
+## 5. 解析规则（确定性、零模型、逐条对齐 `kb.import_word_text`）
+
+1. 按行处理：`splitlines()`；先 `replace("\u3000", " ")` 再 `strip()`；空行跳过（不产生 item）。
+2. 归一：全角 `，；：（）` → `,; :()`（与 kb 一致）；若一行中 `,` 与 `;` 合计 ≥ 2，按 `;` 优先拆成多段，否则按 `,` 拆；交替「英文词, 中文义」结构两两配对（同 kb 逻辑）。**拆分后的每一段都继承同一 `line_no`**，并在 `sources` 里保留整行原文。
+3. 去掉 `Unit3:` / `unit 3：` 这类标题前缀（同 kb 正则）。
+4. 判定顺序（同 kb）：
+   - 中文词 + 括号内英文 `城堡 (castle)` → `word=castle`、`meaning=城堡`；
+   - 纯数字 → `skipped` / `page_number`；
+   - `unit\s*\d+` → `skipped` / `header`；
+   - 无中文且空格分词 ≥ 3 → 整句：A1 判为 `sentence` 草稿（**与 kb 的 `sentence_like` skipped 不同**，见 §10 问题③）；
+   - 含 `,` → 以第一个 `,` 切分；含 Tab → 以 Tab 切分；否则「英文词 + ≥2 空格 + 其余」或「英文词 + 空格 + 中文开头」；都不匹配则整行作单词、释义为空；
+   - 词部分含「字母 空格 字母」→ `needs_review` / `suspected_split_word`，**不擅自补全**；
+   - 词部分规范化后不匹配 `^[a-z]+(?:'[a-z]+)?$` → `skipped` / `invalid_word`。
+5. 不做词形还原、不做拼写纠错、不猜词性、不翻译、不跨行合并句子。
+6. 表头行（`word` / `单词` / `词汇` / `meaning` / `释义` 等，大小写不敏感）→ `skipped` / `header`。
+7. CSV（`format=csv`）：用标准库 `csv` 解析引号与分隔符；第 1 列为词、第 2 列为释义、第 3 列（若有）作 `meaning` 之后的补充并入 `alt_meanings`；每条 item 的 `line_no` 为 CSV 记录序号（含引号跨行的记录按物理行计）。解析异常 → 400 `invalid_request`。
+
+### 5.1 同 import 内去重
+
+- 仅对 `kind=word` 合并：同一规范化单词多次出现 → 保留**首次** item，其余行的 `{"line_no","raw_line"}` 追加到首次 item 的 `sources`（按 `line_no` 升序去重）；`meaning` 保持首次值，不同释义追加到 `alt_meanings` 并置 `conflict=true`。
+- `needs_review` / `sentence` / `skipped` **不合并**（每行一条，便于家长逐行判断）。
+- 跨 import 不合并（不同资料分别审核，导出时由 §7 去重）。
+
+## 6. 限制与拒绝规则
+
+| 项 | 上限 | 超出行为 |
+|---|---|---|
+| `content` 字符数 | 32,000 | 413 `import_too_large` |
+| 行数 | 2,000 | 413 `import_too_large` |
+| 单行字符数 | 500 | 该行 → `skipped` / `too_long`（不整份拒绝） |
+| item 总数 | 2,000 | 413 `import_too_large` |
+| `filename` 长度 | 120 | 400 `invalid_request` |
+| 请求体 | 全局 64KB | 413 `payload_too_large`（既有行为） |
+| 编码 | 请求体为 UTF-8 JSON | 非 UTF-8 → 400 `invalid_json`（既有行为）；GBK 文本请家长转存 UTF-8 后再导入 |
+| `format` | `text` / `csv` | 其他值 → 400 `unsupported_format` |
+| `content` 为空/非字符串 | — | 400 `invalid_request` |
+
+## 7. 审核状态机与候选导出
+
+### 7.1 状态机
+
+`pending → approved` ✅；`pending → rejected` ✅；`approved`/`rejected` 为**终态**（重复同状态幂等，状态与 `reviewed_at` 不变；跨终态转换一律 409 `import_state_conflict`，不写文件）。终态不可撤销，如需改判由家长重新导入（§10 问题④）。
+
+### 7.2 导出候选（不写 KB、不写 pending）
+
+- 入口 `export_candidates(imports_path, child_id, export_path=reading_import_candidates.json)`；
+- 只导出 `status == "approved"` 且 `kind == "word"` 的条目；导出时**再次校验**当前状态，状态不符即剔除；
+- 输出结构：
+```json
+{
+  "schema_version": 1,
+  "export_kind": "parent_import_review",
+  "not_kb_written": true,
+  "not_pending_written": true,
+  "child_id": "default",
+  "exported_at": "2026-12-24T20:00:00+08:00",
+  "export_hash": "sha256(canonical(entries))",
+  "entries": [
+    {
+      "item_id": "imp_0123456789abcdef:0001",
+      "import_id": "imp_0123456789abcdef",
+      "filename": "unit3.txt",
+      "word": "castle",
+      "meaning": "城堡",
+      "alt_meanings": [],
+      "conflict": false,
+      "sources": [{"line_no": 12, "raw_line": "castle 城堡"}]
+    }
+  ]
+}
+```
+- `export_hash` = `entries` 规范化 JSON（按 `item_id` 升序、`ensure_ascii=False`、`sort_keys=True`、`separators=(",",":")`）的 SHA-256，不含 `exported_at`；
+- 跨 import 同词：**保留多条**（各自带 provenance），并在该词上置 `cross_import_duplicates: true` 便于家长发现重复；不静默合并；
+- 导出幂等：重复导出内容确定（除 `exported_at`），不改任何 import 状态；原子写，失败不留半文件；
+- 导出**绝不**调用 `kb.add_words` / `kb.confirm_words` / `reading_pending` 任何写接口。
+
+## 8. HTTP API 契约
+
+| 方法 | 路径 | 请求 | 成功响应 |
+|---|---|---|---|
+| POST | `/api/reading/imports` | `{child_id?, filename, content, format?}` | 201 `{ok, mode, child_id, import_id, created, stats, item_count}`；幂等命中已有 → 200 且 `created:false` |
+| GET | `/api/reading/imports` | `?child_id=` | 200 `{ok, mode, child_id, imports:[{import_id, filename, format, created_at, stats, item_count}]}`（按 `created_at` 倒序） |
+| GET | `/api/reading/imports/{import_id}` | `?child_id=` | 200 `{ok, mode, child_id, import: {...items...}}`；未知 → 404 `import_not_found` |
+| POST | `/api/reading/imports/{import_id}/items/{item_id}/review` | `{decision: "approved"\|"rejected", note?}` | 200 `{ok, child_id, import_id, item_id, status, reviewed_at}` |
+| POST | `/api/reading/imports/{import_id}/export` | `{}` | 200 `{ok, child_id, import_id, export_path, entry_count, export_hash}` |
+
+错误码（新增）：`import_not_found`(404)、`item_not_found`(404)、`import_corrupt`(500)、`import_write_failed`(500)、`import_too_large`(413)、`unsupported_format`(400)、`import_state_conflict`(409)；沿用：`invalid_request`(400)、`invalid_json`(400)、`payload_too_large`(413)、`not_found`(404)、`internal_error`(500)。全部错误响应沿用现有 `{"ok":false,"error":{"code","message_zh"}}` 结构，并补 `ERROR_MESSAGES` 中文文案（家长可读，不含堆栈/密钥/原文全文）。
+
+## 9. 存储、原子性、并发、幂等
+
+1. 原子写：同目录临时文件 + `os.replace` + 写后 fsync；失败清理临时文件、目标原样保留。
+2. 进程内互斥：模块级 `threading.RLock` 串行化导入/审核/导出；沿用单写入者约定，不宣称多进程并发安全。
+3. 幂等：同 (child_id, filename, content) 重复导入、同状态重复审核、重复导出均不产生重复数据或意外状态变化。
+4. GET 一律不写文件（读路径零副作用）。
+5. 家长原文**不落盘**：只保存解析后的 item 与截断到 200 字符的行片段；`content_sha256` 用于幂等与核对。
+6. 导入内容只当**纯文本**处理：不 eval、不解析为路径、不写入任何可执行位置。
+
+## 10. 待 GPT 裁定的开放问题（v1 明确提出，不自行决定）
+
+| # | 问题 | 豆包建议 |
+|---|---|---|
+| ① | 「家长确认后进正式档案」的落点：A1 只导出候选（零侵入），还是授权 A 写 KB pending？ | **建议 A1 只导出候选**。理由：仓库内无 KB 持久化文件，写 KB 需要先定 KB 状态文件与并发/原子写，属架构级决策，宜单独授权 |
+| ② | 是否给 pending 增加 `source_type=parent_import`（需解冻 `reading.py` + `reading_pending.py`）？ | **建议本轮不做**，A 的产物自带 provenance，入库映射留待后续阶段 |
+| ③ | 整句行是否保留为 `sentence` 草稿（kb 判为 `sentence_like` skipped）？ | **建议保留**，家长资料里的句子是后续听力/阅读素材；但导出候选只含 `word` |
+| ④ | 审核终态是否允许撤销（`approved → rejected`）？ | **建议终态不可逆**（与 D2-3 `rejected` 终态一致），改判靠重新导入 |
+| ⑤ | A 是否做前端入口？ | **建议不做**，界面统一在 D 家长工作台做，避免两次改 `app.js` |
+| ⑥ | A2（xlsx/docx）是否本轮顺带？ | **建议不做**，先让 A1 走完「设计→实现→验收→冻结」闭环 |
+| ⑦ | 解析规则与 `kb.import_word_text` 存在两份实现，是否接受？ | **建议接受**（A 需要 provenance 与不写 KB），但判定顺序与原因码必须逐条对齐，并在验收里加一项「同一输入 A 与 kb 判定一致」的对照断言 |
+
+## 11. 验收清单（黑盒，≥16 项）
+
+| 编号 | 场景 | 必须满足 |
+|---|---|---|
+| A01 | 纯文本词表导入 | 201；items 含 word/meaning/sources；`line_no` 与原文一致；`content_sha256` 正确；不写 KB/pending/stories/progress/profile |
+| A02 | CSV 导入（含引号与逗号） | 正确切分；`format=csv`；表头行 → `skipped/header` |
+| A03 | 同 (child, filename, content) 重复导入 | 幂等：`created:false`、同 `import_id`、items 不翻倍 |
+| A04 | 同 import 内同词多行 | 合并为一条；`sources` 多条且按行号升序；释义不同 → `alt_meanings` + `conflict:true` |
+| A05 | 疑似拆词 / 页码 / 标题 / 非法词 | 分别落 `needs_review/suspected_split_word`、`skipped/page_number`、`skipped/header`、`skipped/invalid_word`；不擅自补全 |
+| A06 | 整句行 | `sentence` 草稿，`text` 为整行，`word` 为 null |
+| A07 | 超限（字符数 / 行数 / 单行 / item 数） | 413 `import_too_large`（单行超长仅该行 `skipped/too_long`）；不写文件 |
+| A08 | 非法请求（缺字段、类型错、format 未知、filename 含路径或控制字符） | 400；不写文件 |
+| A09 | 审核 pending→approved / pending→rejected | 状态与 `reviewed_at` 落盘；重复同状态幂等 |
+| A10 | 终态跨状态转换 | 409 `import_state_conflict`；文件字节不变 |
+| A11 | 未知 import / item | 404 `import_not_found` / `item_not_found` |
+| A12 | 导出候选 | 只含 approved+word；`export_hash` 与 entries 一致；`not_kb_written`/`not_pending_written` 为 true；重复导出内容确定 |
+| A13 | 撤销后重导（先 approved 后改判不可 → 用两个 import 覆盖） | 导出不包含未 approved 的条目；跨 import 同词保留两条并标 `cross_import_duplicates` |
+| A14 | GET 不写文件 | 导入前后数据文件快照字节一致 |
+| A15 | 数据文件损坏 | 500 `import_corrupt`；原文件字节不变；不静默重建 |
+| A16 | 写入异常 | 临时文件清理、目标原样、无半写入 |
+| A17 | 双 child 隔离 | A 孩子的 import 与审核不影响 B；`child_id` 非法 → 400 |
+| A18 | 与 kb 判定对照 | 同一输入下 A 的 word/needs_review/skipped 分类与 `kb.import_word_text` 一致（除 §10③ 的 sentence 差异外） |
+| A19 | 零模型调用 | 全程无 LLM 调用（fake/live 均不触发 provider） |
+| A20 | 冻结哈希与全回归 | A 基线 43 项中 42 项不变、1 项（`reading_server.py`）修改；新增项哈希落盘 `docs/phase2-a/frozen_hashes.json`；F/G/B1 冻结记录逐字节恢复；回归顺序先 G 后 B1 |
+
+## 12. 冻结哈希、回归与送审要求
+
+- A 基线 = F 冻结 43 项；A 修改 `reading_server.py`（唯一），新增 `reading_import.py`、`acceptance_d2_6_a.py`、`reading_imports.json`（骨架）；
+- 回归沿用 F 的做法：`try/finally` 逐字节恢复 `docs/phase2-b1/frozen_hashes.json` 与 `docs/phase2-g/frozen_hashes.json`，并断言字节一致；回归顺序**先 G 后 B1**；
+- 全量回归：B1 13/13、G 15/15、F 19/19、D2-5-2 18/18、D2-5-3 15/15、提交锁 3/3、D2-4 离线 PASS（LIVE SKIPPED）、D2-5-4 8/8；
+- 送审材料：固定 40 位 SHA、验收报告、冻结哈希清单、变更文件列表；未复审通过前不冻结 A。
+
+## 13. 实施步骤与回滚边界
+
+| 步骤 | 内容 | 验收条件 | 回滚边界 |
+|---|---|---|---|
+| S1 | `reading_import.py` 解析 + 存储 + 原子写；`reading_imports.json` 骨架 | A01–A08、A14–A17 通过；既有回归全绿 | 回退新文件即可，不触碰任何既有数据 |
+| S2 | 审核状态机 + 导出候选 | A09–A13 通过 | 回退代码；已写 import 数据可保留作诊断 |
+| S3 | `reading_server.py` 路由 + 错误码文案 | 全部 API 契约项通过 | 回退 `reading_server.py` 到 F 冻结哈希 |
+| S4 | 全量验收 + 冻结哈希 + 送 GPT 复审 | A01–A20 全绿 + 回归全绿 | 回退新提交；F/G/B1 记录不受影响 |
+
+## 14. 修订记录
+
+- v1（2026-12-24）：首版。范围限定 A1；提出 7 个待裁定问题；明确零侵入（不写 KB、不写 pending、不改前端）。
