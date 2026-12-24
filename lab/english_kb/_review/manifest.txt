@@ -13,7 +13,7 @@ lab/english_kb/acceptance_d2_3.py	554	26387	"""D2-3 全量黑盒验收：pending
 lab/english_kb/acceptance_d2_3_s1.py	277	11139	"""D2-3 S1 实跑验收：pending 基础加载、完整记录校验与原子保存。"""
 lab/english_kb/acceptance_d2_3_s2.py	449	22609	"""D2-3 S2 实跑验收：来源收集、去重与四态审核状态机。"""
 lab/english_kb/acceptance_d2_3_s3.py	368	20331	"""D2-3 S3 实跑验收：KB 显式导出、failed_attempts 只追加/损坏保护、ReadingEngine 衔接。"""
-lab/english_kb/acceptance_d2_4.py	370	16911	"""D2-4-S4 完整验收：全量模拟回归 + 可选的真实模型 gated 抽样。
+lab/english_kb/acceptance_d2_4.py	416	19239	"""D2-4-S4 完整验收：全量模拟回归 + 可选的真实模型 gated 抽样。
 lab/english_kb/acceptance_d2_4_s1.py	434	16688	"""D2-4-S1 单元测试：接口、配置校验、执行上下文与脱敏工具（不联网）。"""
 lab/english_kb/acceptance_d2_4_s2.py	830	35433	"""D2-4-S2 验收：OpenAICompatibleProvider（本地 mock server，不访问外网）。"""
 lab/english_kb/acceptance_d2_4_s3.py	591	28416	"""D2-4-S3 验收：ReadingEngine 接入真实 Provider、失败日志、pending 与发布保护（本地 mock server）。"""

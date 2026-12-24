@@ -193,6 +193,26 @@ def _validate_published_story(story: dict) -> None:
     assert len(story.get("questions") or []) == 3
 
 
+def _first_errors_match(expected: str, errors: list[dict]) -> bool:
+    """确认受控坏样本被预期的边界规则拦截，而不是被无关错误碰巧拦住。"""
+    for err in errors:
+        if not isinstance(err, dict):
+            continue
+        kind = err.get("kind")
+        if expected == "out_of_scope":
+            for item in err.get("unknown_words") or []:
+                if isinstance(item, dict) and str(item.get("word", "")).lower() == "emperor" and item.get("proper_noun") is False:
+                    return True
+        elif expected == "unknown_proper_noun":
+            for item in err.get("unknown_words") or []:
+                if isinstance(item, dict) and str(item.get("word", "")).lower() == "zeus" and item.get("proper_noun") is True:
+                    return True
+        elif expected == "question_boundary":
+            if kind == "evidence_not_in_story" and str(err.get("location", "")).startswith("question_1_evidence"):
+                return True
+    return False
+
+
 def _assert_no_secret(paths: list[Path], res: dict, secret: str) -> None:
     if secret in json.dumps(res, ensure_ascii=False):
         raise AssertionError("密钥出现在返回结果中")
@@ -201,12 +221,12 @@ def _assert_no_secret(paths: list[Path], res: dict, secret: str) -> None:
             raise AssertionError(f"密钥出现在文件中：{p.name}")
 
 
-def run_live_sampling(config_path: Path, report_path: Path | None) -> tuple[bool, dict]:
+def run_live_sampling(config_path: Path, report_path: Path | None) -> tuple[str, dict]:
     print("== D2-4-S4 真实模型 gated 抽样 ==")
     flag = os.environ.get(LIVE_ENV_FLAG)
     if flag != "1":
         print(f"LIVE_SKIP: {LIVE_ENV_FLAG}!=1（未开启真实模型抽样）")
-        return True, {"status": "skipped", "reason": f"{LIVE_ENV_FLAG}!=1"}
+        return "skipped", {"status": "skipped", "reason": f"{LIVE_ENV_FLAG}!=1"}
 
     try:
         cfg = reading_llm.load_llm_config(config_path)
@@ -214,8 +234,8 @@ def run_live_sampling(config_path: Path, report_path: Path | None) -> tuple[bool
             raise reading_llm.LLMConfigError("LLM 接入未启用（enabled=false）", error_code="llm_disabled")
         secret = reading_llm.resolve_api_key(cfg)
     except reading_llm.LLMConfigError as exc:
-        print(f"LIVE_SKIP: 配置/密钥不可用（{exc.error_code}: {exc}）")
-        return True, {"status": "skipped", "reason": f"{exc.error_code}"}
+        print(f"LIVE_BLOCKED: 已开启 {LIVE_ENV_FLAG}=1，但配置/密钥不可用（{exc.error_code}: {exc}）")
+        return "blocked", {"status": "blocked", "reason": f"{exc.error_code}"}
 
     stage_before = _stage1_hashes()
     samples = []
@@ -229,6 +249,8 @@ def run_live_sampling(config_path: Path, report_path: Path | None) -> tuple[bool
             provider = reading_llm.OpenAICompatibleProvider(cfg)
             engine = eng.ReadingEngine(kb.KnowledgeBase.from_seed(), reading.load_scene_glossary(), d, provider)
             sample_name = f"live_normal_{scene}"
+            res = None
+            attempts_used = 0
             try:
                 res = engine.generate_story(scene, story_id=f"live_{scene}")
                 attempts_used = int(res.get("attempts") or len(res.get("attempt_records") or []))
@@ -243,13 +265,17 @@ def run_live_sampling(config_path: Path, report_path: Path | None) -> tuple[bool
                     failed = (d / "failed_attempts.jsonl").read_text(encoding="utf-8") if (d / "failed_attempts.jsonl").exists() else ""
                     if not failed.strip():
                         raise AssertionError("失败样本缺少失败日志")
+                    ok_all = False
+                    raise AssertionError("真实模型正常生成未成功发布")
                 _assert_no_secret([d / "reading_stories.json", d / "failed_attempts.jsonl"], res, secret)
                 samples.append(_sample_record(sample_name, cfg.model, attempts_used, fail_reason))
                 print(f"LIVE_SAMPLE {sample_name}: ok={bool(res.get('ok'))} attempts={attempts_used} fail_reason={fail_reason}")
             except Exception as exc:
                 ok_all = False
-                fail_reason = reading_llm.sanitize_error_message(f"{type(exc).__name__}: {exc}", secret=secret)
-                samples.append(_sample_record(sample_name, cfg.model, 0, fail_reason))
+                fail_reason = _safe_fail_reason(res, secret) if isinstance(res, dict) else None
+                if not fail_reason:
+                    fail_reason = reading_llm.sanitize_error_message(f"{type(exc).__name__}: {exc}", secret=secret)
+                samples.append(_sample_record(sample_name, cfg.model, attempts_used, fail_reason))
                 print(f"LIVE_ERROR {sample_name}: {fail_reason}")
 
         # 2) 受控边界坏样本 + 真实模型重写：超纲词 / 非白名单专名 / 题目证据不合格
@@ -276,6 +302,8 @@ def run_live_sampling(config_path: Path, report_path: Path | None) -> tuple[bool
             provider = _ScriptedProvider(real, first_content)
             engine = eng.ReadingEngine(kb.KnowledgeBase.from_seed(), reading.load_scene_glossary(), d, provider)
             sample_name_short = sample_name
+            res = None
+            attempts_used = 0
             try:
                 store = reading_pending.PendingWordStore(base_dir=d)
                 res = engine.generate_story("taoyuan_oath", story_id=f"probe_{expected}", pending_store=store)
@@ -283,24 +311,26 @@ def run_live_sampling(config_path: Path, report_path: Path | None) -> tuple[bool
                 first_errors = first_rec.get("errors") or []
                 if not first_errors:
                     raise AssertionError("受控坏样本未被检测")
+                if not _first_errors_match(expected, first_errors):
+                    raise AssertionError(f"受控坏样本未命中预期边界规则：{expected}")
                 attempts_used = int(res.get("attempts") or len(res.get("attempt_records") or []))
                 fail_reason = _safe_fail_reason(res, secret)
-                if res.get("ok") and res.get("published"):
-                    _validate_published_story(res["story"])
-                    if attempts_used < 2:
-                        raise AssertionError("坏样本首轮未被拒绝，未进入重写")
-                else:
-                    if (d / "reading_stories.json").exists():
-                        stories = json.loads((d / "reading_stories.json").read_text(encoding="utf-8")).get("stories", {})
-                        if stories:
-                            raise AssertionError("失败样本发布了故事")
+                if not (res.get("ok") and res.get("published")):
+                    ok_all = False
+                    raise AssertionError("真实模型重写未成功发布")
+                _validate_published_story(res["story"])
+                if attempts_used < 2:
+                    ok_all = False
+                    raise AssertionError("坏样本首轮未被拒绝，未进入重写")
                 _assert_no_secret([d / "reading_stories.json", d / "failed_attempts.jsonl", d / "reading_pending_words.json"], res, secret)
                 samples.append(_sample_record(sample_name_short, cfg.model, attempts_used, fail_reason))
                 print(f"LIVE_PROBE {sample_name_short}: detected={len(first_errors)} attempts={attempts_used} ok={bool(res.get('ok'))} fail_reason={fail_reason}")
             except Exception as exc:
                 ok_all = False
-                fail_reason = reading_llm.sanitize_error_message(f"{type(exc).__name__}: {exc}", secret=secret)
-                samples.append(_sample_record(sample_name_short, cfg.model, 0, fail_reason))
+                fail_reason = _safe_fail_reason(res, secret) if isinstance(res, dict) else None
+                if not fail_reason:
+                    fail_reason = reading_llm.sanitize_error_message(f"{type(exc).__name__}: {exc}", secret=secret)
+                samples.append(_sample_record(sample_name_short, cfg.model, attempts_used, fail_reason))
                 print(f"LIVE_ERROR {sample_name_short}: {fail_reason}")
 
         # 3) 连续三轮失败：故事库不新增、失败日志带 failure_id、可选 pending 收集
@@ -335,12 +365,13 @@ def run_live_sampling(config_path: Path, report_path: Path | None) -> tuple[bool
         if _stage1_hashes() != stage_before:
             ok_all = False
             print("LIVE_ERROR: 阶段1文件被改动")
-        report = {"status": "completed" if ok_all else "completed_with_errors", "model": cfg.model, "samples": samples}
+        status = "pass" if ok_all else "failed"
+        report = {"status": status, "model": cfg.model, "samples": samples}
         if report_path is not None:
             report_path.parent.mkdir(parents=True, exist_ok=True)
             report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             print(f"LIVE_REPORT_WRITTEN: {report_path}")
-        return ok_all, report
+        return status, report
     finally:
         # 禁止在报告/异常中回显密钥；临时目录仅含随机测试数据，保留以便需要时人工查看？
         # 按设计“输出只写独立临时目录/验收报告”，不自动删除临时目录；不污染正式数据。
@@ -355,13 +386,28 @@ def main() -> int:
 
     ok_static, static_checks = run_static_checks()
     ok_reg, regression = run_offline_regression()
-    ok_live, live = run_live_sampling(Path(args.config), Path(args.report) if args.report else None)
+    live_status, live = run_live_sampling(Path(args.config), Path(args.report) if args.report else None)
 
-    passed = int(ok_static) + int(ok_reg) + int(ok_live)
-    print(f"\nD2-4-S4 SUMMARY: sections {passed}/3 passed | static={ok_static} regression={ok_reg} live={ok_live}")
-    if live.get("status") == "skipped":
+    offline_ok = bool(ok_static and ok_reg)
+    print()
+    print(f"OFFLINE_STATIC: {'PASS' if ok_static else 'FAIL'}")
+    print(f"OFFLINE_REGRESSION: {'PASS' if ok_reg else 'FAIL'}")
+    print(f"OFFLINE: {'PASS' if offline_ok else 'FAIL'}")
+    print(f"LIVE: {live_status.upper()}")
+    if live_status == "skipped":
         print(f"LIVE_STATUS: skipped ({live.get('reason')})")
-    if not (ok_static and ok_reg and ok_live):
+        summary = "D2-4-S4: OFFLINE PASS / LIVE PENDING" if offline_ok else "D2-4-S4: OFFLINE FAIL / LIVE PENDING"
+    elif live_status == "blocked":
+        print(f"LIVE_STATUS: blocked ({live.get('reason')})")
+        summary = ("D2-4-S4: OFFLINE PASS / LIVE BLOCKED" if offline_ok else "D2-4-S4: OFFLINE FAIL / LIVE BLOCKED")
+    elif live_status == "pass":
+        summary = "D2-4-S4: OFFLINE PASS / LIVE PASS" if offline_ok else "D2-4-S4: OFFLINE FAIL / LIVE PASS"
+    else:
+        summary = "D2-4-S4: OFFLINE PASS / LIVE FAIL" if offline_ok else "D2-4-S4: OFFLINE FAIL / LIVE FAIL"
+    print(summary)
+    if not offline_ok:
+        return 1
+    if live_status in ("blocked", "failed"):
         return 1
     return 0
 
