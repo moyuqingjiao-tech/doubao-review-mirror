@@ -2,11 +2,62 @@
 from __future__ import annotations
 
 import json
+import shutil
+import socket
 import socketserver
+import ssl
+import tempfile
 import threading
 import time
 
 import reading_llm
+
+TEST_CERT_PEM = """-----BEGIN CERTIFICATE-----
+MIICvjCCAaagAwIBAgIJAP+MFCL+Aw2sMA0GCSqGSIb3DQEBCwUAMBQxEjAQBgNV
+BAMTCTEyNy4wLjAuMTAeFw0yNjEyMjMwNDUzNTNaFw0yNzAxMjMwNDUzNTNaMBQx
+EjAQBgNVBAMTCTEyNy4wLjAuMTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoC
+ggEBAKGVT70OuYZ9H5zf2C/vRuLffE+m64QRInuWZtXRooLQ1EvChm2Pm/nI6Rzr
+0iMjChe7iULlQXO8HIli62BWqLaUV9LdL4+gl/gzg50vL8NH4DoULPmqC6/JdaE8
+ieIW5BCASc6MAg7WgGpLMV7t92rhu0BOttY+AJVL5LN9sT1BxIH6KMH0qECCKk/a
+tocq9zUOTipcxMT7ZIpC++Xs6qeBGXFJtAoo6/2+G53l+IuFwOtNK2BWIpmauik8
+5B4m9wdIC4Lx8Dh04laI+UOFbTNGov/1QWmb12ZXQjYTyv6DB9mx3mT791XTIV5f
+zc/cJxWZT3u6lUwvcJb8Fyz8owECAwEAAaMTMBEwDwYDVR0RBAgwBocEfwAAATAN
+BgkqhkiG9w0BAQsFAAOCAQEALpFkAlwt/eOwI6n7arM139XUQlhd6oWZDH1TT6Rb
+Y73RZCH+QvYiEHeArC74oMWYbDHJs+HCE0AuyUTYnRPsH3BFdF52xPBI4BawrkTh
+L6EgCAWO/aYtscm0GpSdAwcqkjeat1ohqJYyV1msg+yFD8LAX0RZ4teOu3qYIqTr
+E6RiJ+s0GzVAfsXrQ8dT4q8LUwH3KmgWjcRj223USjoIcGXAXyFDK0m1zCNqJ3Hd
+u+BNWpjJRDoNO1SwvS1fCkI7jERemAM2lGusl+N9m1U0OosRzrmigy8+6iZpkm+S
+gPdSncgYXPL6fqn84LZeEiUSkOAhR6J97JaOv8WS0EO2fQ==
+-----END CERTIFICATE-----"""
+
+TEST_KEY_PEM = """-----BEGIN PRIVATE KEY-----
+MIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQChlU+9DrmGfR+c
+39gv70bi33xPpuuEESJ7lmbV0aKC0NRLwoZtj5v5yOkc69IjIwoXu4lC5UFzvByJ
+YutgVqi2lFfS3S+PoJf4M4OdLy/DR+A6FCz5qguvyXWhPIniFuQQgEnOjAIO1oBq
+SzFe7fdq4btATrbWPgCVS+SzfbE9QcSB+ijB9KhAgipP2raHKvc1Dk4qXMTE+2SK
+Qvvl7OqngRlxSbQKKOv9vhud5fiLhcDrTStgViKZmropPOQeJvcHSAuC8fA4dOJW
+iPlDhW0zRqL/9UFpm9dmV0I2E8r+gwfZsd5k+/dV0yFeX83P3CcVmU97upVML3CW
+/Bcs/KMBAgMBAAECggEAV63XyPT2gx3eS5fDja8/PdibcfVXkyBhH8LrJldM4cND
+j6CMpWLp9k6pAAKO0nYvAdXHk78nFxAaRAqjQnGDtx8j0M4pArzX+dyqLF7wgfy8
+lYdhKFC3arnc1JMvFrnpI3MZmbSrYTXQFN2cerCSMzMuEqUj3Xljg5/dB/DKfjwX
+EGAzprEkfK0gIM1hGKKthxEwQHBBVq8cP76T7JBhKRuHbAdAMQ8pKefvazVSfzUh
+Z8J/lm3vYTflqL6k9biBrrTBT0wHPGz3V8PM7Ne5JENJhsYEpnehKwPvr2A9roBT
+u2agwGv/5HGh9y34otqutPqW/X+gbDH00zodb1kzyQKBgQDIobe5h9cyigWg6xel
+LrFpEmqpEtuzKyQrXMVhd/K/+4L5mxP32fNCvCJjVuD+5czcSjXhLMwPHaMGNdq8
+6vx/xfMAXubSxfMGykD3aatp60qWu6mFHdTXkCT6bp+WNIOAq/lzRNTf89JJT9TL
+nsgYxQvnn1f3MI1p3h9SjidFWwKBgQDOLONAzasQZlMYX+Yyt/lugY5bJkWyDZeu
+Urdh4gDryaklq79FlJQXj7h57bFUFoOamxoz7ACNuWRePQnMaERtutQhEVEym7Jd
+NKLZjE13MdaaEPVBKoDB0o9w3B1eMMujXuKHnEgWgFs+A2ZeV+1qnmd0VBD4d514
+JpBQKe+70wKBgGtDepRoebb9b7Duv3+CjTsdq4SlHmyV3gqI2MYZeOEHOKj2LiDO
+l23QY5o0sqnUdkg4LMIsTxStxaDmXgGuqDwvupEyK7n4NswkicM87XX9Y61eu2z9
+2/M7j2mMhymo/b1nNEBaRm1NT9n+IkiSpWwIvSqiWEdB3/j/1kMu2PQNAoGAWKl3
+BMwtLz1BqK682LzC+CGgrVP1Ds/HlcCeeeptyPgM1FVaSLrPQJ6ej1iHNIkGCTt/
+9iocRtYd8mS/TPbdzm5UgO/ogiHwfyJ+kZ1DRunYxqJaRa7YdgFti/QscO/88oGA
+Wx765SpHkpB1ukaHo50BEkaAkckmn5+92atfG98CgYBiBufoWoHh2p9vPflbrb4/
+Z5nchuuF6z3HCChPiFY3yZLxdfJ8Uqm/VqtfcNScRzXPpe9nGilZr1LQ38mOfzBq
+qktjpGNP9HPAWP1pFPB4AU4+oOz34gfNb2bmjnT3+uOhLpdQoqBAyGRFXd1wr6Jz
+GLYQMRp1zmzk2d8GZzpXBQ==
+-----END PRIVATE KEY-----"""
 from reading_llm import (
     GenerationContext,
     LLMConfig,
@@ -23,8 +74,10 @@ class _MockServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, responder):
+    def __init__(self, responder, ssl_context=None):
         super().__init__(("127.0.0.1", 0), _MockHandler)
+        if ssl_context is not None:
+            self.socket = ssl_context.wrap_socket(self.socket, server_side=True)
         self.responder = responder
         self.records = []
         self.records_lock = threading.Lock()
@@ -111,6 +164,11 @@ def _responder(conn, record, server):
     path = record["path"]
     if path == "/ok":
         _send_json(conn, '{"draft_text":"Tom is happy.","questions":[]}')
+    elif path == "/tls":
+        _send_json(conn, "tls ok")
+    elif path == "/slowresp":
+        time.sleep(0.35)
+        _send_json(conn, "slow response ok")
     elif path == "/500":
         _send_response(conn, b'{"error":"boom"}', status="500 Internal Server Error")
     elif path == "/429":
@@ -536,10 +594,124 @@ def run():
                 raise AssertionError("expected request_timeout")
             assert len(server.records) - before == 1
         check("18_no_progress_timeout_retryable", test_18_no_progress_timeout_retryable)
+
+        def _setup_tls_server():
+            tmpdir = tempfile.mkdtemp(prefix="d2_4_s2_tls_")
+            cert_path = f"{tmpdir}/cert.pem"
+            key_path = f"{tmpdir}/key.pem"
+            with open(cert_path, "w", encoding="ascii") as f:
+                f.write(TEST_CERT_PEM)
+            with open(key_path, "w", encoding="ascii") as f:
+                f.write(TEST_KEY_PEM)
+            server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server_ctx.load_cert_chain(cert_path, key_path)
+            client_ctx = ssl.create_default_context(cafile=cert_path)
+            srv = _MockServer(_responder, ssl_context=server_ctx)
+            return srv, client_ctx, tmpdir
+
+        def test_19_tls_success_path():
+            srv, client_ctx, tmpdir = _setup_tls_server()
+            orig_factory = ssl.create_default_context
+            ssl.create_default_context = lambda *a, **k: client_ctx
+            try:
+                cfg = _make_config(srv.port, "/tls", max_transport_retries=0)
+                cfg = LLMConfig(**{**cfg.__dict__, "api_url": f"https://127.0.0.1:{srv.port}/tls"})
+                p = OpenAICompatibleProvider(cfg, environ={"READING_LLM_TEST_KEY": "sk-test-secret-123"})
+                out = p.generate("hi", 0)
+                assert out == "tls ok"
+                assert srv.records and srv.records[0]["headers"]["authorization"] == "Bearer sk-test-secret-123"
+                _assert_secret_absent(repr(p))
+            finally:
+                ssl.create_default_context = orig_factory
+                srv.stop()
+                shutil.rmtree(tmpdir, ignore_errors=True)
+        check("19_tls_success_path", test_19_tls_success_path)
+
+        def test_20_connect_success_refreshes_progress_for_tls():
+            srv, client_ctx, tmpdir = _setup_tls_server()
+            orig_factory = ssl.create_default_context
+            ssl.create_default_context = lambda *a, **k: client_ctx
+            try:
+                cfg = _make_config(srv.port, "/slowresp", timeout_seconds=1, total_timeout_seconds=10, max_transport_retries=0)
+                cfg = LLMConfig(**{**cfg.__dict__, "api_url": f"https://127.0.0.1:{srv.port}/slowresp"})
+                p = OpenAICompatibleProvider(cfg, environ={"READING_LLM_TEST_KEY": "sk-test-secret-123"})
+                orig_connect = p._connect_socket
+
+                def slow_connect(sock, sockaddr, ctx, lp):
+                    time.sleep(0.75)
+                    return orig_connect(sock, sockaddr, ctx, lp)
+
+                p._connect_socket = slow_connect
+                start = time.monotonic()
+                out = p.generate("hi", 0)
+                elapsed = time.monotonic() - start
+                assert out == "slow response ok"
+                assert elapsed >= 1.0, elapsed
+            finally:
+                ssl.create_default_context = orig_factory
+                srv.stop()
+                shutil.rmtree(tmpdir, ignore_errors=True)
+        check("20_connect_success_refreshes_progress_for_tls", test_20_connect_success_refreshes_progress_for_tls)
+
+        def test_21_dns_single_timeout():
+            real_getaddrinfo = socket.getaddrinfo
+            gate = threading.Event()
+
+            def hang(*args, **kwargs):
+                gate.wait(3.0)
+                return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 9))]
+
+            socket.getaddrinfo = hang
+            try:
+                cfg = _make_config(port, "/ok", timeout_seconds=1, total_timeout_seconds=10, max_transport_retries=0)
+                cfg = LLMConfig(**{**cfg.__dict__, "api_url": "http://dns-timeout.invalid:80/ok"})
+                p = OpenAICompatibleProvider(cfg, environ={"READING_LLM_TEST_KEY": "sk-test-secret-123"})
+                start = time.monotonic()
+                try:
+                    p.generate("hi", 0)
+                except LLMTransportError as exc:
+                    elapsed = time.monotonic() - start
+                    assert exc.error_code == "request_timeout", exc.error_code
+                    assert 0.8 <= elapsed < 1.5, elapsed
+                else:
+                    raise AssertionError("expected DNS request_timeout")
+            finally:
+                socket.getaddrinfo = real_getaddrinfo
+                gate.set()
+        check("21_dns_single_timeout", test_21_dns_single_timeout)
+
+        def test_22_dns_total_deadline():
+            real_getaddrinfo = socket.getaddrinfo
+            gate = threading.Event()
+
+            def hang(*args, **kwargs):
+                gate.wait(3.0)
+                return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 9))]
+
+            socket.getaddrinfo = hang
+            try:
+                cfg = _make_config(port, "/ok", timeout_seconds=2, total_timeout_seconds=10, max_transport_retries=0)
+                cfg = LLMConfig(**{**cfg.__dict__, "api_url": "http://dns-deadline.invalid:80/ok"})
+                p = OpenAICompatibleProvider(cfg, environ={"READING_LLM_TEST_KEY": "sk-test-secret-123"})
+                ctx = GenerationContext(deadline_monotonic=time.monotonic() + 0.35, max_http_requests=2)
+                start = time.monotonic()
+                try:
+                    with generation_context(ctx):
+                        p.generate("hi", 0)
+                except LLMTransportError as exc:
+                    elapsed = time.monotonic() - start
+                    assert exc.error_code == "deadline_exceeded", exc.error_code
+                    assert elapsed < 1.2, elapsed
+                else:
+                    raise AssertionError("expected DNS deadline_exceeded")
+            finally:
+                socket.getaddrinfo = real_getaddrinfo
+                gate.set()
+        check("22_dns_total_deadline", test_22_dns_total_deadline)
     finally:
         server.stop()
 
-    print(f"\nD2-4-S2 RESULT: {len(results)}/18 PASSED")
+    print(f"\nD2-4-S2 RESULT: {len(results)}/22 PASSED")
 
 
 if __name__ == "__main__":

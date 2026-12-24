@@ -686,7 +686,8 @@ class OpenAICompatibleProvider:
         ).encode("ascii")
         request_bytes = request_head + payload
 
-        addr = self._resolve_host(host, port, ctx)
+        last_progress = time.monotonic()
+        addr = self._resolve_host(host, port, ctx, last_progress)
         sock: socket.socket | None = None
         raw_sock: socket.socket | None = None
         try:
@@ -694,8 +695,7 @@ class OpenAICompatibleProvider:
             raw_sock = socket.socket(family, socktype, proto)
             raw_sock.setblocking(False)
             sock = raw_sock
-            last_progress = time.monotonic()
-            self._connect_socket(sock, sockaddr, ctx, last_progress)
+            last_progress = self._connect_socket(sock, sockaddr, ctx, last_progress)
 
             if scheme == "https":
                 tls_ctx = ssl.create_default_context()
@@ -742,7 +742,7 @@ class OpenAICompatibleProvider:
 
     # -- DNS / socket / TLS / IO helpers ------------------------------------
 
-    def _resolve_host(self, host: str, port: int, ctx: GenerationContext):
+    def _resolve_host(self, host: str, port: int, ctx: GenerationContext, last_progress: float):
         box: dict[str, Any] = {}
         done = threading.Event()
 
@@ -755,15 +755,29 @@ class OpenAICompatibleProvider:
                 done.set()
 
         thread = threading.Thread(target=runner, name="reading-llm-dns", daemon=True)
+        timeout_seconds = self.config.timeout_seconds
         remaining = ctx.remaining()
         if remaining <= 0:
             raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded")
         thread.start()
-        thread.join(timeout=max(0.0, remaining))
-        if thread.is_alive():
-            raise LLMTransportError("DNS 解析超过截止时间", error_code="deadline_exceeded")
+        # DNS 等待同时受总 deadline 与单次无进展 timeout 约束；两线每轮重算。
+        while True:
+            remaining = ctx.remaining()
+            if remaining <= 0:
+                raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded")
+            no_progress = time.monotonic() - last_progress
+            if no_progress >= timeout_seconds:
+                raise LLMTransportError("DNS 解析超时", error_code="request_timeout")
+            wait_for = min(remaining, max(0.0, timeout_seconds - no_progress))
+            if wait_for <= 0:
+                continue
+            thread.join(timeout=max(0.0, wait_for))
+            if not thread.is_alive():
+                break
         if ctx.remaining() <= 0:
             raise LLMTransportError("本次生成的墙钟截止时间已到", error_code="deadline_exceeded")
+        if time.monotonic() - last_progress >= timeout_seconds:
+            raise LLMTransportError("DNS 解析超时", error_code="request_timeout")
         if "error" in box:
             raise LLMTransportError(
                 f"DNS 解析失败：{type(box['error']).__name__}",
@@ -774,7 +788,7 @@ class OpenAICompatibleProvider:
             raise LLMTransportError("DNS 解析结果为空", error_code="dns_error")
         return result[0]
 
-    def _connect_socket(self, sock: socket.socket, sockaddr: Any, ctx: GenerationContext, last_progress: float) -> None:
+    def _connect_socket(self, sock: socket.socket, sockaddr: Any, ctx: GenerationContext, last_progress: float) -> float:
         err = sock.connect_ex(sockaddr)
         in_progress = {
             errno.EINPROGRESS,
@@ -784,13 +798,15 @@ class OpenAICompatibleProvider:
             getattr(errno, "WSAEINPROGRESS", errno.EINPROGRESS),
         }
         if err == 0:
-            return
+            return time.monotonic()
         if err not in in_progress:
             raise LLMTransportError("建立 TCP 连接失败", error_code="connect_error")
         self._wait_io(sock, selectors.EVENT_WRITE, ctx, last_progress, self.config.timeout_seconds)
         so_err = sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
         if so_err:
             raise LLMTransportError("建立 TCP 连接失败", error_code="connect_error")
+        # 连接完成时刷新无进展基线，供后续 TLS/发送/读取使用。
+        return time.monotonic()
 
     def _tls_handshake(self, sock: ssl.SSLSocket, ctx: GenerationContext, last_progress: float, api_key: str) -> float:
         while True:
