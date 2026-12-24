@@ -1,6 +1,6 @@
-# 第二阶段 A 设计稿（v3）：家长资料导入 —— 文本类资料导入与审核数据层
+# 第二阶段 A 设计稿（v4）：家长资料导入 —— 文本类资料导入与审核数据层
 
-- 状态：v3 已按 GPT 对 v2 的裁定修订（3 项必改），待 GPT 复审授权（设计稿，不写实现代码）
+- 状态：v4 已按 GPT 对 v3 的裁定修订（唯一剩余阻断项：请求体字节上限与内容字符数上限的口径区分），待 GPT 复审授权（设计稿，不写实现代码）
 - 冻结基线：F 已正式冻结，固定镜像 SHA `552c8187c122e49c0fedd8ceedec16fc5106b814`；私仓提交 `f20127f`
 - A 基线 = F 冻结清单 43 项（38 不变 + 3 修改 + 2 新增，见 `docs/phase2-f/frozen_hashes.json`）
 - 本阶段定位：GPT 裁定总路线中「F 学习报告 → **A 家长资料导入** → D 家长工作台 → C 听力 → E 诊断补弱 → H 小程序」的一环；A 与 D 合并为家长工作台，A 负责数据层与 API，D 负责界面
@@ -15,7 +15,7 @@
 | 阶段1 `kb.import_word_text()` **没有**「通用表头识别」规则（只有 `unit\s*\d+` 与纯数字判定） | `kb.py` L330–L335 | 普通文本不得新增阶段1没有的表头识别（v2 已改）；CSV 是 A1 新增格式，可单独识别首条表头记录 |
 | 阶段1 KB 状态只来自 `kb.KnowledgeBase.from_seed()`，仓库内**没有** KB 持久化数据文件；`kb.save(path)`/`kb.load(path)` 只在验收里对临时路径使用 | `kb.py` L700–L706、`acceptance_step1.py` | 「家长确认后进正式档案」目前**没有可写的持久化落点**；A1 只能产出候选导出文件，入库需另行授权（§10 问题①） |
 | D2-3 pending 隔离层已冻结：`pending_id = f"{scene_id}:{word_norm}"`，`source_type` 白名单为 `story / question / option / failed_draft_story / failed_draft_question / failed_draft_option / parent_manual`，**不含** `parent_import` | `D2-3_DESIGN.md` §2.1–§2.2、`reading.py`、`reading_pending.py` | A1 不得改 `reading.py` / `reading_pending.py`，因此**不写 pending**（§10 问题②） |
-| 服务端全局请求体上限 `MAX_BODY_BYTES = 64 * 1024`，超限返回 413 `payload_too_large` | `reading_server.py` L39、L402–L423 | 导入内容走 JSON body，单次导入文本上限必须小于 64KB（§6.4 定为 32,000 字符） |
+| 服务端全局请求体上限 `MAX_BODY_BYTES = 64 * 1024`（**字节**，含 JSON 结构与编码/转义开销），超限返回 413 `payload_too_large` | `reading_server.py` L39、L402–L423 | A1 另有**内容字符数**上限 32,000（§6）；两者是不同口径：中文 UTF-8 约 3 字节/字符，32,000 字符可能超过 64KB，因此实际请求**可能在达到 32,000 字符前就被既有 64KB 请求体限制拒绝**。错误码区分：超 A1 字符数上限 → 413 `import_too_large`；超既有请求体字节上限 → 413 `payload_too_large` |
 | child_id 解析统一走 `_parse_child_id`（`CHILD_ID_RE = ^[A-Za-z0-9_-]{1,64}$`，默认 `default`）；单孩子不做账户体系 | `reading_server.py` L268–L278、GPT 裁定 | 导入记录按 child_id 分桶，沿用同一校验 |
 | F/G/B1 三份冻结记录必须保持原样，任何回归都要 try/finally 逐字节恢复；且 B1 验收会重写自己的冻结记录、G 的基线读它，回归顺序必须先 G 后 B1 | F 冻结裁定、`acceptance_d2_6_f.py` t14 | A 的回归沿用同一顺序与恢复逻辑（§12） |
 
@@ -113,15 +113,17 @@
 
 | 项 | 上限 | 超出行为 |
 |---|---|---|
-| `content` 字符数 | 32,000 | 413 `import_too_large` |
+| `content` **内容字符数**（A1 自身上限） | 32,000 字符 | 413 `import_too_large` |
 | 行数 | 2,000 | 413 `import_too_large` |
 | 单行字符数 | 500 | 该行 → `skipped` / `too_long`（不整份拒绝） |
 | item 总数 | 2,000 | 413 `import_too_large` |
 | `filename` 长度 | 120 | 400 `invalid_request` |
-| 请求体 | 全局 64KB | 413 `payload_too_large`（既有行为） |
+| **HTTP 请求体字节数**（既有全局限制，含 JSON 结构与编码/转义开销） | 64KB | 413 `payload_too_large`（既有行为） |
 | 编码 | 请求体为 UTF-8 JSON | 非 UTF-8 → 400 `invalid_json`（既有行为）；GBK 文本请家长转存 UTF-8 后再导入 |
 | `format` | `text` / `csv` | 其他值 → 400 `unsupported_format` |
 | `content` 为空/非字符串 | — | 400 `invalid_request` |
+
+> 两个上限是**不同口径**，不要互相推导：A1 的 32,000 是**内容字符数**上限；既有 64KB 是**请求体字节数**上限，包含 JSON 结构与 UTF-8 编码/转义开销（中文约 3 字节/字符）。因此实际请求**可能在达到 32,000 字符之前**就被既有 64KB 限制拒绝，此时返回 413 `payload_too_large`；只有通过请求体限制后仍超过 A1 字符数/行数/item 上限时，才返回 413 `import_too_large`。A1 不修改全局请求体限制，也不因字符数上限而放宽它。
 
 ## 7. 审核状态机与候选导出
 
@@ -218,7 +220,7 @@
 | A04 | 同 import 内同词多行 | 合并为一条；`sources` 多条且按行号升序；释义不同 → `alt_meanings` + `conflict:true` |
 | A05 | 疑似拆词 / 页码 / 标题 / 非法词 | 分别落 `needs_review/suspected_split_word`、`skipped/page_number`、`skipped/header`、`skipped/invalid_word`；普通文本分类与阶段1一致；撇号词、连字符词按阶段1规则拒绝；不擅自补全 |
 | A06 | 整句行 | `sentence` 草稿，`text` 为整行，`word` 为 null |
-| A07 | 超限（字符数 / 行数 / 单行 / item 数） | 413 `import_too_large`（单行超长仅该行 `skipped/too_long`）；不写文件 |
+| A07 | 超限（字符数 / 行数 / 单行 / item 数） | 413 `import_too_large`（单行超长仅该行 `skipped/too_long`）；不写文件；**另断言请求体超过既有 64KB 字节上限时返回 413 `payload_too_large`（与 `import_too_large` 区分）** |
 | A08 | 非法请求（缺字段、类型错、format 未知、filename 含路径或控制字符） | 400；不写文件 |
 | A09 | 审核 pending→approved / pending→rejected | 状态与 `reviewed_at` 落盘；重复同状态幂等 |
 | A10 | 终态跨状态转换 | 409 `import_state_conflict`；文件字节不变 |
@@ -254,3 +256,4 @@
 - v1（2026-12-24）：首版。范围限定 A1；提出 7 个待裁定问题；明确零侵入（不写 KB、不写 pending、不改前端）。
 - v2（2026-12-24）：按 GPT 对 v1 的裁定修订。落实四项必改（词条正则改 `^[a-z]+$` 并去掉普通文本通用表头识别、幂等 ID 纳入 `format`、导出默认路径按 child_id 隔离、CSV `line_no` 明确为起始物理行号）；七项开放问题按裁定落定（①只导出候选 ②不加 `parent_import` ③保留 `sentence` 但不入候选导出 ④终态不可撤销 ⑤不做前端 ⑥不做 A2 ⑦两份解析实现有条件接受＋对照验收）；新增 `word_raw` 字段承载未通过校验的词部分，`word` 仅 `kind=word` 非 null；`reason` 去掉不再使用的 `sentence_like`。GPT 的 unified diff 因 `@@` 无行号无法 `git apply`（干跑 EXIT=1），已按其逐条给定的替换文本精确落地，语义未改（详见 §10.1 说明）。
 - v3（2026-12-24）：按 GPT 对 v2 的裁定修订，只改本设计稿，验收仍为 20 项、仅扩展 A02。落实三项必改：①§7.1 与 §10④ 闭合「终态不可撤销 vs 幂等导入」的矛盾——同 (child_id, filename, format, content) 再次导入仍命中原 `import_id` 且**不重置审核状态**，重新审核必须以不同 filename 或不同 content 创建新 import，原 import 审核记录保留；②§5.7 明确 CSV 第 3 列语义——仅表示另一种释义，追加 `alt_meanings` 并置 `conflict=true`，不接受备注/例句等非释义内容，A1 不支持 CSV 独立备注列；③§5.6 补充 CSV 表头识别规则——只检查第一条非空记录，且前两列须分别属于 `word/vocabulary/单词/词汇` 与 `meaning/definition/释义/中文`（去首尾空白、忽略大小写），否则按普通数据记录处理、不猜测表头；A02 增加无表头 CSV 样例断言。GPT 同时确认接受 `word_raw`、删除 `sentence_like`、A18 阶段1对照、20 项验收数量与 43 项基线（42 不变、仅改 `reading_server.py`）。
+- v4（2026-12-24）：按 GPT 对 v3 的裁定只修一处（唯一剩余阻断项）——区分两个上限口径：§1 的 `MAX_BODY_BYTES` 行与 §6 限制表均明确「A1 内容字符数上限 32,000」与「既有 HTTP 请求体字节上限 64KB（含 JSON 结构与 UTF-8 编码/转义开销，中文约 3 字节/字符）」是不同口径，实际请求可能在达到 32,000 字符前就被 64KB 拒绝；错误码区分：超 A1 字符数/行数/item 上限 → 413 `import_too_large`，超既有请求体字节上限 → 413 `payload_too_large`；A1 不修改全局请求体限制、也不因字符数上限放宽它；A07 补充 `payload_too_large` 断言（仍为 20 项，不新增编号）。其余授权边界维持 v3 原样。
