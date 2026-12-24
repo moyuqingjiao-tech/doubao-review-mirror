@@ -1,0 +1,21 @@
+{
+  "requested_model": "deepseek-chat",
+  "api_response_model": "deepseek-flash",
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 14,
+    "completion_tokens": 5,
+    "total_tokens": 19,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "safety_tokens": 0
+    },
+    "prompt_cache_hit_tokens": 0,
+    "prompt_cache_miss_tokens": 14
+  },
+  "content_ok": "{\"ok\":true}",
+  "checked_at": "2026-12-24T15:51:56.790560+08:00"
+}

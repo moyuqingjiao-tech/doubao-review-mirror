@@ -208,7 +208,20 @@ def check_with_whitelist(kb, text: str, glossary: dict, scene_id: str) -> dict:
     if not isinstance(text, str):
         raise TypeError("text 必须是字符串")
     masked = mask_whitelisted_names(text, glossary, scene_id)
-    report = kb.check_text(masked["masked_text"])
+    # 专名全部遮蔽后可能只剩标点/空白（例如选项 "Zhuge Liang."）。
+    # 这种文本没有可交给 kb.check_text 的有效词汇 token，按空词汇边界合法处理；
+    # 只要还存在普通词 token，就继续走原来的 kb.check_text 严格校验。
+    if TOKEN_RE.search(masked["masked_text"]):
+        report = kb.check_text(masked["masked_text"])
+    else:
+        report = {
+            "ok": True,
+            "word_count": 0,
+            "distinct_words": 0,
+            "unknown_words": [],
+            "grammar_flags": [],
+            "new_words_used": [],
+        }
     # 保持与 kb.check_text 一致的基本字段，并把被遮蔽的专名按“新词使用”报告。
     report = dict(report)
     # kb.check_text 的 word_count 只统计被遮蔽后的内容词；阅读的 50–100 词应按原文计。

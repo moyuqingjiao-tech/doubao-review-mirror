@@ -81,3 +81,10 @@
 - 不增加新功能：未改冻结源码、D2-4 S1–S4、阶段 1 单词系统，未增加复习算法、家长后台、ASR、账号体系或云同步。
 - D2-4 真实模型 gated 抽样仍待用户本地配置 `reading_llm_config.json` 与环境变量密钥；仍为 `LIVE PENDING`，未用 Fake/mock 冒充真实模型。
 - D2-5-4 验收通过后，可按 GPT 裁定冻结 D2-5 阅读 MVP。
+## 附：D2-4 LIVE 缺陷修复后的冻结基线更新（2026-12-24）
+
+真实 DeepSeek LIVE 暴露两个工程缺陷，经 GPT 批准仅解冻并修复 `reading_engine.py`（提示词注入完整词汇/语法/场景专名边界）与 `reading.py`（白名单专名遮蔽后空文本边界处理）。修复后 D2-5-2 18/18、D2-5-3 15/15、前端提交锁 3/3、D2-5-4 8/8、D2-4 离线回归与真实 LIVE 全部通过；详见 `D2-4_LIVE_FIX_REPORT.md`。
+
+- `reading.py` 新 SHA256：`7b0805584bcb677b35bab244c10acba1129ab181952c6fe12ea2413af41cdd34`
+- `reading_engine.py` 新 SHA256：`a964edadd69e140b5affb67dbd6d1baa0b47bd1c65ec6790c89bb7740e95daa9`
+- 其余 33 个冻结基线/阶段 1 文件哈希不变；`docs/d2-5-4/frozen_hashes.json` 已同步。

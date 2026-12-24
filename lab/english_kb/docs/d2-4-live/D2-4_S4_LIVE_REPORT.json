@@ -1,0 +1,77 @@
+{
+  "status": "pass",
+  "model": "deepseek-chat",
+  "samples": [
+    {
+      "sample": "live_normal_taoyuan_oath",
+      "model": "deepseek-chat",
+      "prompt_version": "D2-4-S4-live-v1",
+      "attempts_used": 2,
+      "fail_reason": null,
+      "requested_model": "deepseek-chat",
+      "api_response_model": "deepseek-flash"
+    },
+    {
+      "sample": "live_normal_three_visits",
+      "model": "deepseek-chat",
+      "prompt_version": "D2-4-S4-live-v1",
+      "attempts_used": 3,
+      "fail_reason": null,
+      "requested_model": "deepseek-chat",
+      "api_response_model": "deepseek-flash"
+    },
+    {
+      "sample": "live_normal_red_cliffs",
+      "model": "deepseek-chat",
+      "prompt_version": "D2-4-S4-live-v1",
+      "attempts_used": 2,
+      "fail_reason": null,
+      "requested_model": "deepseek-chat",
+      "api_response_model": "deepseek-flash"
+    },
+    {
+      "sample": "live_forced_out_of_scope_rewrite",
+      "model": "deepseek-chat",
+      "prompt_version": "D2-4-S4-live-v1",
+      "attempts_used": 2,
+      "fail_reason": null,
+      "requested_model": "deepseek-chat",
+      "api_response_model": "deepseek-flash"
+    },
+    {
+      "sample": "live_forced_unknown_proper_noun_rewrite",
+      "model": "deepseek-chat",
+      "prompt_version": "D2-4-S4-live-v1",
+      "attempts_used": 3,
+      "fail_reason": null,
+      "requested_model": "deepseek-chat",
+      "api_response_model": "deepseek-flash"
+    },
+    {
+      "sample": "live_forced_question_quality_rewrite",
+      "model": "deepseek-chat",
+      "prompt_version": "D2-4-S4-live-v1",
+      "attempts_used": 2,
+      "fail_reason": null,
+      "requested_model": "deepseek-chat",
+      "api_response_model": "deepseek-flash"
+    },
+    {
+      "sample": "live_forced_three_failures",
+      "model": "deepseek-chat",
+      "prompt_version": "D2-4-S4-live-v1",
+      "attempts_used": 3,
+      "fail_reason": "unknown_words; unknown_words; unknown_words",
+      "requested_model": "deepseek-chat",
+      "api_response_model": "deepseek-flash"
+    }
+  ],
+  "requested_model": "deepseek-chat",
+  "api_response_model": "deepseek-flash",
+  "model_identity": {
+    "requested_model": "deepseek-chat",
+    "api_response_model": "deepseek-flash",
+    "mode": "non-thinking (reasoning_tokens=0 in model probe)",
+    "note": "DeepSeek API treats deepseek-chat as non-thinking alias and reports model=deepseek-flash; see docs/d2-4-live/model_probe.json"
+  }
+}

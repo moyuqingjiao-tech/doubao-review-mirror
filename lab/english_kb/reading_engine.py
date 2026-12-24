@@ -290,26 +290,56 @@ def validate_draft(kb, glossary: dict, scene_id: str, draft: dict, config: dict)
 # Prompt 构造
 # ---------------------------------------------------------------------------
 
-def build_initial_prompt(glossary: dict, scene_id: str, config: dict) -> str:
+def _allowed_boundary_lines(glossary: dict, scene_id: str, kb_obj) -> list[str]:
+    """把程序托管的完整词汇/语法/场景专名边界注入提示词（只读 KB，不硬编码词表）。"""
+    if kb_obj is None:
+        return []
+    words = sorted(kb_obj.allowed_words())
+    grammar_items = []
+    grammar_map = getattr(kb_obj, "grammar", {}) or {}
+    for gid in sorted(kb_obj.allowed_grammar()):
+        item = grammar_map.get(gid)
+        label = item.get("name") if isinstance(item, dict) else None
+        grammar_items.append(f"{label}（{gid}）" if label and label != gid else gid)
+    scene = reading.get_scene(glossary, scene_id)
+    names = []
+    for bucket in ("characters", "places"):
+        for entry in scene.get(bucket, []):
+            if isinstance(entry, dict) and isinstance(entry.get("canonical"), str):
+                names.append(entry["canonical"])
+    names = sorted(set(names))
+    return [
+        f"孩子已确认的可使用词汇（完整清单，共 {len(words)} 词；故事正文、题干和所有选项都必须只使用这里的词以及下方允许的专名）：",
+        ", ".join(words),
+        "允许的语法范围（完整清单）：" + ("；".join(grammar_items) if grammar_items else "无"),
+        "本场景允许使用的专名（只能原样使用以下名称，其他专名禁止）：" + (", ".join(names) if names else "无"),
+        "强制约束：不在上述词汇表中的普通词，即使很简单、很常见，也不得擅自使用；不得自行扩充白名单，不得通过 new_words/approved_words/whitelist/known_words 等字段宣告任何词合法。",
+        "如果情节需要表达的概念对应的英文词不在上述清单中，必须换用清单内的词简化表达或改写情节，绝不能不换词硬写；输出前逐词自检 draft_text、question、options、correct_option 中的每个词（含专名）是否都在允许范围内。",
+    ]
+
+
+def build_initial_prompt(glossary: dict, scene_id: str, config: dict, kb_obj=None) -> str:
     scene = reading.get_scene(glossary, scene_id)
     min_w = config.get("story_min_words", 50)
     max_w = config.get("story_max_words", 100)
     n_q = config.get("questions_per_story", 3)
     n_opt = config.get("options_per_question", 3)
-    return (
-        f"请用英语写一篇 {min_w}-{max_w} 词的《三国演义》改编故事，场景：{scene.get('title_zh', scene_id)}（scene_id={scene_id}）。\n"
+    lines = [
+        f"请用英语写一篇 {min_w}-{max_w} 词的《三国演义》改编故事，场景：{scene.get('title_zh', scene_id)}（scene_id={scene_id}）。",
         f"要求：只使用孩子已确认的词汇和基础语法；每篇 {n_q} 道三选一理解题，每题 {n_opt} 个不同选项，"
-        "correct_option 必须在选项中，evidence 必须逐字摘自故事原文的连续片段。\n"
+        "correct_option 必须在选项中，evidence 必须逐字摘自故事原文的连续片段。",
+        *_allowed_boundary_lines(glossary, scene_id, kb_obj),
         "只允许返回严格 JSON 对象，且只能包含 draft_text 和 questions 两个字段；"
-        "题目字段只允许 question、options、correct_option、evidence。\n"
-        "禁止返回 new_words、approved_words、whitelist、known_words 等任何自报新词字段。\n"
-    )
+        "题目字段只允许 question、options、correct_option、evidence。",
+        "禁止返回 new_words、approved_words、whitelist、known_words 等任何自报新词字段。",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def build_rewrite_prompt(glossary: dict, scene_id: str, config: dict, attempt: int,
                          previous_draft: dict | None, previous_errors: list[dict],
-                         raw_response=None) -> str:
-    """重写 prompt 必须带上一轮未知词、语法标记和原句证据 + 题目/选项超纲证据 + 修复要求。"""
+                         raw_response=None, kb_obj=None) -> str:
+    """重写 prompt 必须带完整边界、上一轮未知词/语法/题目证据和修复要求。"""
     scene = reading.get_scene(glossary, scene_id)
     min_w = config.get("story_min_words", 50)
     max_w = config.get("story_max_words", 100)
@@ -317,6 +347,7 @@ def build_rewrite_prompt(glossary: dict, scene_id: str, config: dict, attempt: i
         f"这是重写尝试 attempt={attempt}（第 {attempt} 次重写，共最多 2 次重写）。",
         f"场景：{scene.get('title_zh', scene_id)}（scene_id={scene_id}）。",
         f"请重写整篇故事，词数仍为 {min_w}-{max_w} 词，并确保正文和 3 道题（题干+全部选项）全部通过知识边界检查。",
+        *_allowed_boundary_lines(glossary, scene_id, kb_obj),
         "上一轮失败证据如下（必须逐项修复；不得新增 any 自报新词字段）：",
     ]
     if previous_draft:
@@ -555,11 +586,11 @@ class ReadingEngine:
 
         for attempt in range(max_attempts):
             if attempt == 0:
-                prompt = build_initial_prompt(self.glossary, scene_id, self.config)
+                prompt = build_initial_prompt(self.glossary, scene_id, self.config, self.kb)
             else:
                 prompt = build_rewrite_prompt(
                     self.glossary, scene_id, self.config, attempt,
-                    previous_draft, previous_errors, previous_raw,
+                    previous_draft, previous_errors, previous_raw, self.kb,
                 )
             try:
                 raw = self.llm.generate(prompt, attempt)

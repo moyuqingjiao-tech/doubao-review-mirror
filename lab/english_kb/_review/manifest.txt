@@ -1,15 +1,17 @@
 # 目录清单（publish_mirror.py 自动生成，别手改）
 # 用途：网页版 GPT/Gemini 打不开 GitHub 目录页(tree)，需要目录结构时把这个文件的 blob 链接给它。
-# 目录：lab/english_kb    文件数（不含本清单）：67
+# 目录：lab/english_kb    文件数（不含本清单）：73
 
 路径	行数	字节	首行
 lab/english_kb/.gitignore	4	48	out/
 lab/english_kb/D2-3_DESIGN.md	213	20900	# D2-3 设计冻结稿：阅读生成后的数据归档与待审核词汇隔离层
 lab/english_kb/D2-4_DESIGN.md	317	41885	# D2-4 设计稿：真实 LLM 接入与儿童词汇边界防护
+lab/english_kb/D2-4_LIVE_FIX_REPORT.md	93	6393	# D2-4 LIVE 真实模型抽样与缺陷修复报告
+lab/english_kb/D2-4_S4_LIVE_REPORT.json	77	2522	{
 lab/english_kb/D2-5-1_API_DESIGN.md	482	22228	# D2-5-1 阅读最小前端接口设计稿
 lab/english_kb/D2-5-2_ACCEPTANCE_REPORT.md	127	9077	# D2-5-2 验收报告：本地阅读服务 + FakeLLM 前端全链路
 lab/english_kb/D2-5-3_ACCEPTANCE_REPORT.md	155	9886	# D2-5-3 验收报告：答题记录持久化、历史列表与结果重开
-lab/english_kb/D2-5-4_ACCEPTANCE_REPORT.md	83	8167	# D2-5-4 集成验收报告：阅读 MVP 整体验收与冻结候选
+lab/english_kb/D2-5-4_ACCEPTANCE_REPORT.md	90	8931	# D2-5-4 集成验收报告：阅读 MVP 整体验收与冻结候选
 lab/english_kb/README.md	123	7926	# 第一步：知识底座（English KB MVP）
 lab/english_kb/acceptance_d2_1.py	336	14922	"""阶段2·阶段2 D2-1 实跑验收：白名单、属格处理、数据骨架与阶段1隔离。"""
 lab/english_kb/acceptance_d2_2.py	357	16555	"""阶段2·阶段2 D2-2 实跑验收：FakeLLM + 完整校验状态机（不接真实 LLM）。"""
@@ -18,6 +20,7 @@ lab/english_kb/acceptance_d2_3_s1.py	277	11139	"""D2-3 S1 实跑验收：pending
 lab/english_kb/acceptance_d2_3_s2.py	449	22609	"""D2-3 S2 实跑验收：来源收集、去重与四态审核状态机。"""
 lab/english_kb/acceptance_d2_3_s3.py	368	20331	"""D2-3 S3 实跑验收：KB 显式导出、failed_attempts 只追加/损坏保护、ReadingEngine 衔接。"""
 lab/english_kb/acceptance_d2_4.py	416	19239	"""D2-4-S4 完整验收：全量模拟回归 + 可选的真实模型 gated 抽样。
+lab/english_kb/acceptance_d2_4_live_fix.py	162	6777	"""D2-4 LIVE 缺陷修复回归测试（GPT 授权范围 A、B）。
 lab/english_kb/acceptance_d2_4_s1.py	434	16688	"""D2-4-S1 单元测试：接口、配置校验、执行上下文与脱敏工具（不联网）。"""
 lab/english_kb/acceptance_d2_4_s2.py	830	35433	"""D2-4-S2 验收：OpenAICompatibleProvider（本地 mock server，不访问外网）。"""
 lab/english_kb/acceptance_d2_4_s3.py	591	28416	"""D2-4-S3 验收：ReadingEngine 接入真实 Provider、失败日志、pending 与发布保护（本地 mock server）。"""
@@ -28,6 +31,8 @@ lab/english_kb/acceptance_step1.py	277	11422	"""第一步验收测验：逐条�
 lab/english_kb/acceptance_step2_phase1.py	630	34124	# -*- coding: utf-8 -*-
 lab/english_kb/demo.py	104	4226	"""第一步（知识底座）演示脚本。
 lab/english_kb/demo_step2_phase1.py	91	4811	# -*- coding: utf-8 -*-
+lab/english_kb/docs/d2-4-live/D2-4_S4_LIVE_REPORT.json	77	2522	{
+lab/english_kb/docs/d2-4-live/model_probe.json	21	539	{
 lab/english_kb/docs/d2-5-2/01_home_with_story.png	738	215600	�PNG
 lab/english_kb/docs/d2-5-2/02_reading_page.png	638	211100	�PNG
 lab/english_kb/docs/d2-5-2/03_result_page.png	411	129076	�PNG
@@ -48,12 +53,13 @@ lab/english_kb/frontend_submit_lock_test.mjs	155	5619	import assert from "node:a
 lab/english_kb/generate.py	90	4164	"""《三国演义》英语短文生成（第一步测试用的确定性模板版）。
 lab/english_kb/kb.py	709	31550	"""知识底座核心：词汇/语法档案 + 家长审核 + 知识边界检查。
 lab/english_kb/meanings.py	107	7692	# -*- coding: utf-8 -*-
-lab/english_kb/reading.py	408	18906	"""阶段2·阶段2（三国演义英语阅读）D2-1：白名单、属格处理与数据骨架。
+lab/english_kb/reading.py	421	19468	"""阶段2·阶段2（三国演义英语阅读）D2-1：白名单、属格处理与数据骨架。
 lab/english_kb/reading_config.json	10	217	{
-lab/english_kb/reading_engine.py	652	30757	"""阶段2·阶段2 D2-2：FakeLLM 与完整校验状态机（不接真实 LLM）。
+lab/english_kb/reading_engine.py	683	32889	"""阶段2·阶段2 D2-2：FakeLLM 与完整校验状态机（不接真实 LLM）。
 lab/english_kb/reading_fake_fixture.json	75	4267	{
 lab/english_kb/reading_llm.py	1079	48377	"""D2-4-S1：真实 LLM 接入的 Provider 接口、配置校验、执行上下文与脱敏工具。
 lab/english_kb/reading_llm_config.example.json	13	355	{
+lab/english_kb/reading_llm_config.json	13	344	{
 lab/english_kb/reading_pending.py	567	25877	"""阶段2·阶段2 D2-3 S1：pending 词汇基础加载与原子保存。
 lab/english_kb/reading_pending_words.json	4	45	{
 lab/english_kb/reading_progress.json	4	48	{
