@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import reading
+import reading_llm
 import reading_pending
 
 LLM_OUTPUT_KEYS = {"draft_text", "questions"}
@@ -426,10 +427,127 @@ class ReadingEngine:
             )
         return raw
 
+    def _secret_for_redaction(self):
+        cfg = getattr(self.llm, "config", None)
+        if isinstance(cfg, reading_llm.LLMConfig):
+            try:
+                return reading_llm.resolve_api_key(cfg)
+            except Exception:
+                return None
+        return None
+
+    def _create_context(self, max_attempts: int) -> reading_llm.GenerationContext:
+        cfg = getattr(self.llm, "config", None)
+        if isinstance(cfg, reading_llm.LLMConfig):
+            return reading_llm.create_generation_context_for_config(cfg, max_attempts)
+        # FakeLLM 不读取上下文；仍按设计为每次 generate_story 建独立上下文，默认值与配置模板一致。
+        return reading_llm.create_generation_context(120, max_attempts, 2)
+
+    def _safe_preview(self, raw, secret) -> str:
+        if isinstance(raw, str):
+            text = raw
+        else:
+            text = json.dumps(raw, ensure_ascii=False)
+        return reading_llm.redact_preview(text, secret=secret, max_length=1000)
+
+    def _llm_error_attempt(self, attempt: int, exc: Exception, kind: str, secret) -> dict:
+        err = {"kind": kind, "location": "llm"}
+        code = getattr(exc, "error_code", None)
+        if isinstance(code, str) and code:
+            err["error_code"] = code
+        status = getattr(exc, "status_code", None)
+        if isinstance(status, int) and not isinstance(status, bool):
+            err["status_code"] = status
+        raw_msg = getattr(exc, "message", None) or str(exc)
+        err["message"] = reading_llm.sanitize_error_message(raw_msg, secret=secret)
+        return {
+            "attempt": attempt,
+            "ok": False,
+            "errors": [err],
+            "story_check": None,
+            "question_checks": [],
+            "raw_response_preview": "",
+        }
+
+    def _sanitize_for_log(self, value, secret):
+        """失败日志脱敏：递归处理所有字符串字段（含 errors 证据、story_check/question_checks）。"""
+        if isinstance(value, str):
+            return reading_llm.redact_text(value, secret=secret)
+        if isinstance(value, list):
+            return [self._sanitize_for_log(v, secret) for v in value]
+        if isinstance(value, dict):
+            return {k: self._sanitize_for_log(v, secret) for k, v in value.items()}
+        return value
+
+    @staticmethod
+    def _word_in_text(word, text) -> bool:
+        if not isinstance(word, str) or not word.strip():
+            return False
+        if not isinstance(text, str) or not text:
+            return False
+        return re.search(rf"(?<![A-Za-z]){re.escape(word.strip())}(?![A-Za-z])", text, re.IGNORECASE) is not None
+
+    def _prune_uncollectable_evidence(self, attempt_records: list[dict]) -> None:
+        """脱敏后若某超纲词已不再出现在证据原句中，剔除该条，避免泄漏或 pending 收集报错。"""
+        for rec in attempt_records:
+            for err in rec.get("errors", []):
+                if not isinstance(err, dict):
+                    continue
+                unknown = err.get("unknown_words")
+                if isinstance(unknown, list):
+                    err["unknown_words"] = [
+                        item for item in unknown
+                        if isinstance(item, dict)
+                        and self._word_in_text(item.get("word"), item.get("sentence"))
+                    ]
+
+    def _finalize_failure(self, scene_id: str, story_id: str, attempt_records: list[dict],
+                          pending_store, secret) -> dict:
+        """失败统一出口：先完整落盘带唯一 failure_id 的记录，成功后才收集 pending。"""
+        attempt_records = self._sanitize_for_log(attempt_records, secret)
+        self._prune_uncollectable_evidence(attempt_records)
+        created_at = _now_iso()
+        failure_reasons = []
+        for r in attempt_records:
+            for e in r.get("errors", []):
+                msg = e.get("message") or e.get("kind")
+                if msg:
+                    failure_reasons.append(
+                        reading_llm.sanitize_error_message(msg, secret=secret)
+                    )
+        record = {
+            "type": "failed_generation",
+            "failure_id": f"{story_id}:{scene_id}:{created_at}:{uuid.uuid4().hex[:8]}",
+            "scene_id": scene_id,
+            "story_id": story_id,
+            "attempt_count": len(attempt_records),
+            "failure_reasons": failure_reasons,
+            "attempts": attempt_records,
+            "created_at": created_at,
+        }
+        # D2-3：经 reading_pending 只追加单条并逐行校验损坏；失败记录落盘成功后才收集 pending。
+        reading_pending.append_failed_attempt(self.failed_path, record)
+        if pending_store is not None:
+            pending_store.collect_from_failed_record(record)
+        return {
+            "ok": False, "published": False, "attempts": len(attempt_records),
+            "attempt_records": attempt_records, "failure_record": record,
+        }
+
     def generate_story(self, scene_id: str, story_id: str | None = None, pending_store=None) -> dict:
         reading.get_scene(self.glossary, scene_id)  # 校验 scene_id
         max_attempts = self._effective_max_attempts()
         story_id = story_id or f"story_{scene_id}"
+        # 先校验 max_attempts，再创建本次唯一 GenerationContext；结束（含异常）由上下文管理器 reset。
+        ctx = self._create_context(max_attempts)
+        secret = self._secret_for_redaction()
+        with reading_llm.generation_context(ctx):
+            return self._generate_story_with_context(
+                scene_id, story_id, max_attempts, pending_store, secret
+            )
+
+    def _generate_story_with_context(self, scene_id: str, story_id: str, max_attempts: int,
+                                     pending_store, secret) -> dict:
         attempt_records: list[dict] = []
         previous_errors: list[dict] = []
         previous_draft: dict | None = None
@@ -443,7 +561,25 @@ class ReadingEngine:
                     self.glossary, scene_id, self.config, attempt,
                     previous_draft, previous_errors, previous_raw,
                 )
-            raw = self.llm.generate(prompt, attempt)
+            try:
+                raw = self.llm.generate(prompt, attempt)
+            except reading_llm.LLMTransportError as exc:
+                # 传输类终止：不伪造输出、不进入下一内容轮；保留既有轮次证据后统一写失败日志。
+                attempt_records.append(self._llm_error_attempt(attempt, exc, "llm_transport", secret))
+                return self._finalize_failure(scene_id, story_id, attempt_records, pending_store, secret)
+            except reading_llm.LLMRequestError as exc:
+                # 4xx 鉴权/参数错误：不重试、立即终止、不发布。
+                attempt_records.append(self._llm_error_attempt(attempt, exc, "llm_request", secret))
+                return self._finalize_failure(scene_id, story_id, attempt_records, pending_store, secret)
+            except reading_llm.LLMResponseFormatError as exc:
+                # HTTP 200 但响应结构非法/超限/禁 tool_calls：按一次内容失败进入重写状态机。
+                err_attempt = self._llm_error_attempt(attempt, exc, "llm_response_format", secret)
+                attempt_records.append(err_attempt)
+                previous_errors = err_attempt["errors"]
+                previous_draft = None
+                previous_raw = None
+                continue
+
             draft, schema_errors = parse_and_validate_schema(raw)
             if schema_errors:
                 errors = [{"kind": "schema", "location": "response", "message": e} for e in schema_errors]
@@ -460,7 +596,7 @@ class ReadingEngine:
                 "errors": validation["errors"],
                 "story_check": validation.get("story_report"),
                 "question_checks": validation.get("question_reports", []),
-                "raw_response_preview": (raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False))[:1000],
+                "raw_response_preview": self._safe_preview(raw, secret),
             })
 
             if validation["ok"]:
@@ -481,26 +617,8 @@ class ReadingEngine:
             previous_draft = draft
             previous_raw = raw
 
-        # 三次均失败：只写诊断日志，绝不写正式故事库
-        created_at = _now_iso()
-        record = {
-            "type": "failed_generation",
-            "failure_id": f"{story_id}:{scene_id}:{created_at}:{uuid.uuid4().hex[:8]}",
-            "scene_id": scene_id,
-            "story_id": story_id,
-            "attempt_count": len(attempt_records),
-            "failure_reasons": [e.get("message") or e.get("kind") for r in attempt_records for e in r["errors"]],
-            "attempts": attempt_records,
-            "created_at": created_at,
-        }
-        # D2-3：经 reading_pending 只追加单条并逐行校验损坏；默认仍不触碰 pending。
-        reading_pending.append_failed_attempt(self.failed_path, record)
-        if pending_store is not None:
-            pending_store.collect_from_failed_record(record)
-        return {
-            "ok": False, "published": False, "attempts": len(attempt_records),
-            "attempt_records": attempt_records, "failure_record": record,
-        }
+        # 全部内容轮失败：只写诊断日志，绝不写正式故事库
+        return self._finalize_failure(scene_id, story_id, attempt_records, pending_store, secret)
 
     def _build_story(self, scene_id: str, story_id: str, draft: dict, validation: dict, attempts: int) -> dict:
         stories_data = _load_stories(self.stories_path)
