@@ -37,7 +37,7 @@ class LLMProvider(Protocol):
 
 首个实现采用 **OpenAI 兼容 Chat Completions 协议** 的 HTTP 适配器 `OpenAICompatibleProvider`（标准库 `urllib.request` 实现，不新增第三方依赖）：
 
-- 配置项：`model`、`api_url`（完整 chat/completions 地址或 base_url，最终统一拼接为完整 URL）、`api_key_env`（默认 `READING_LLM_API_KEY`）、`timeout_seconds`、`max_transport_retries`、`temperature`、`max_output_tokens`。
+- 配置项：`model`、`api_url`（完整 chat/completions 地址或 base_url，最终统一拼接为完整 URL）、`api_key_env`（默认 `READING_LLM_API_KEY`）、`timeout_seconds`、`total_timeout_seconds`、`max_transport_retries`、`temperature`、`max_output_tokens`。
 - 读取密钥：优先读取环境变量 `api_key_env`；只保存在实例内存中，不打印、不 `repr`、不落盘。
 - 请求头：`Authorization: Bearer <key>` 只存在于请求对象内；任何异常消息只包含 HTTP 状态码/类型/去敏摘要，不包含请求头、密钥、完整 prompt。
 - 响应解析：从响应 JSON 中读取 `choices[0].message.content` 字符串；若返回非字符串、空字符串、包含 `tool_calls`、多 choice 异常或缺少字段，抛 `LLMResponseFormatError`，其消息只描述结构错误，不回显整个响应体。
@@ -56,6 +56,7 @@ class LLMProvider(Protocol):
   "api_url": "https://example.invalid/v1/chat/completions",
   "api_key_env": "READING_LLM_API_KEY",
   "timeout_seconds": 30,
+  "total_timeout_seconds": 120,
   "max_transport_retries": 1,
   "temperature": 0.4,
   "max_output_tokens": 800
@@ -67,9 +68,10 @@ class LLMProvider(Protocol):
 - `schema_version == 1` 且排除 `bool`；
 - `provider` 仅允许 `openai_compatible`（第一版只接一个真实适配器，接口保持可替换）；
 - `model` 非空字符串；
-- `api_url` 为 `http://` 或 `https://` URL；真实环境默认要求 `https://`，仅本机测试允许 `http://127.0.0.1`；
+- `api_url` 为 `https://` URL；仅允许 `http://127.0.0.1` / `http://localhost` 作为本机 mock 测试例外，其他非 HTTPS 远端地址一律拒收；
 - `api_key_env` 为非空字符串，且值本身不得看起来像密钥（不强制格式，只约定它存的是环境变量名，不是密钥本体）；
 - `timeout_seconds` 为 1–120 的整数/数字（排除 `bool`）；
+- `total_timeout_seconds` 为 10–300 且不小于 `timeout_seconds` 的整数/数字（排除 `bool`），作为单次生成全流程墙钟护栏；
 - `max_transport_retries` 为 0–2 的整数（排除 `bool`）；
 - `temperature` 为 0–2 的数字（排除 `bool`）；
 - `max_output_tokens` 为 64–4000 的整数（排除 `bool`）；
@@ -126,21 +128,29 @@ class LLMProvider(Protocol):
 
 - 内容轮次硬上限：`max_attempts` 最多 3（D2-2 冻结）；
 - 传输重试硬上限：`max_transport_retries` 最多 2（每次内容轮最多 1+2=3 次 HTTP 请求）；
-- 全流程 HTTP 请求总数硬上限：`3 × (1 + max_transport_retries) ≤ 9`，不提供无上限重试参数；
-- 仅对超时/连接重置/429/5xx 做传输重试，短暂退避（例如 0.5s、1s；测试中可注入零等待）；4xx 鉴权/参数错误不重试；
-- 每次重试与失败都只记录去敏错误类别/状态码/耗时（可选），不记录密钥、Authorization header、完整 prompt 或完整模型响应。
+- 全流程总请求预算硬上限 = **9 次 HTTP**（3 × 3，代码级独立预算计数器；不只依赖公式口头保证），每次请求前检查剩余预算；
+- 全流程墙钟护栏：`total_timeout_seconds` 限制单次 `generate_story` 的总耗时；超时立即终止、写失败日志、不进入下一内容轮，不发起新请求；
+- 仅在当前内容轮内对超时/连接重置/429/5xx 做有限退避（0.5s、1s 上限，测试可注入零等待）；4xx 鉴权/参数错误不重试；
+- **传输重试与内容重写不耦合**：非法 JSON/超纲等内容错误计入当前内容轮（0/1/2）；某轮传输重试耗尽则直接终止，不进入下一内容轮重写；一次 429/5xx 耗尽后不得触发新一轮内容生成；
+- 每次重试与失败只记录去敏错误类别/状态码/耗时（可选），不记录密钥、Authorization header、完整 prompt 或完整模型响应。
 
 ### 7.3 超时与资源保护
 
 - 每次 HTTP 请求使用 `timeout_seconds`；超时异常统一转为 `LLMTransportError`；
-- 限制响应读取大小（例如 1 MB 上限），超过按 `LLMResponseFormatError` 处理，避免恶意/异常超大响应耗尽内存；
+- 响应体 1 MB 上限在**流式读取阶段按字节硬截断**（读满 1MB 仍有后续即中止并抛 `LLMResponseFormatError`，不把整包先读进内存）；
 - 不使用流式输出（第一版简化实现，降低部分输出与失败恢复复杂度）。
 
 ## 8. 成本控制与请求日志
 
-- 通过 `max_output_tokens`、`timeout_seconds`、`max_transport_retries`、`max_attempts ≤ 3` 做硬上限控制；默认 `max_output_tokens=800`、`temperature=0.4`；
+- 通过 `max_output_tokens`、`timeout_seconds`、`total_timeout_seconds`、`max_transport_retries`、`max_attempts ≤ 3` 做硬上限控制；默认 `max_output_tokens=800`、`temperature=0.4`；
 - 记录最小化运行日志（可选）：时间、provider、model、attempt、HTTP 状态、耗时、是否成功；**不记录** API 密钥、Authorization 头、完整 prompt、完整模型原始响应；
-- 失败日志沿用 D2-2/D2-3 的 `raw_response_preview` 截断策略（最多 1000 字符），但必须经过脱敏：若配置了密钥字符串，替换为 `[REDACTED]`；不额外扩大预览长度；
+- 失败日志沿用 D2-2/D2-3 的 `raw_response_preview` 截断策略，但必须**先脱敏、再截断到 1000 字符**：
+  - 先对文本执行正则脱敏：移除/替换 `Bearer <...>`、`sk-...`、`api_key=...`、`key=...`、`token=...` 等疑似密钥串，并去除控制字符；
+  - 若配置的密钥字符串出现在文本中，一律替换为 `[REDACTED]`；
+  - 异常消息禁止直接拼接 config 字典、请求头、响应头或完整响应体；仅保留错误类别、HTTP 状态码和脱敏摘要；
+  - 该脱敏规则同时适用于异常消息、失败日志 `raw_response_preview` 与任何运行日志；
+- **pending 收集顺序与幂等**：`ReadingEngine` 失败路径必须先生成带唯一 `failure_id` 的完整记录并通过 `append_failed_attempt` 成功落盘，之后才可调用 D2-3 `pending_store.collect_from_failed_record(record)`；同一 `failure_id` 的失败记录重放时，由 D2-3 既有来源四元组 `(story_id, story_version, source_type, source_sentence)` 去重保证幂等（不新增来源、不改 `updated_at`、不膨胀 pending）；D2-4 不修改冻结的 `reading_pending.py`；
+- 真实模型 gated 抽样报告固定记录：`model`、`prompt_version`、`attempts_used`、`fail_reason`（脱敏），便于跨模型比较超纲率与稳定性；
 - 不把 token 用量写入阶段1数据或导出文件；若 Provider 返回 usage，仅可作为调试指标保留在内存/可选脱敏日志，不进 `reading_stories.json` / `reading_pending_words.json` / `reading_kb_export.json`。
 
 ## 9. 测试方案与验收标准
@@ -154,7 +164,12 @@ class LLMProvider(Protocol):
 5. 4xx 鉴权/参数错误不重试、立即终止、不发布；
 6. 响应解析：合法 JSON 成功发布；非法 JSON、Markdown 围栏、缺字段、额外字段（`new_words` 等）、`tool_calls` 均被拒绝并按内容失败处理；
 7. 边界与重写：mock 真实模型响应依次含超纲词/语法/题目超纲，验证最多 2 次重写、整篇重检、三轮失败只写日志并可选收集 pending、不发布；
-8. 完整回归：D2-1 17/17、D2-2 14/14、D2-3 17/17、S1–S3、阶段2阶段1 19/19、阶段1 12/12、test_kb 30 OK。
+8. 密钥与错误体脱敏：mock 401/500 响应体回显 `sk-test-secret`、`Bearer xxx`、`key=...` 等，断言异常消息、日志、`raw_response_preview` 与导出均无明文；
+9. 超限响应硬截断：mock 超大 JSON 响应（>1MB），断言读取阶段即中止、不发布故事；
+10. 重试预算与 429 终止：mock 429 重试耗尽后直接终止、总请求数不超过预算、不进入下一轮重写、写带 `failure_id` 日志、KB/阶段1零改动；
+11. 失败记录重放幂等：同一 `failure_id`/同一失败记录调用两次 `collect_from_failed_record`，pending 条目与 sources 不重复膨胀、`updated_at` 不变；
+12. 协议校验：非 localhost 的 `http://` 远端 api_url 在配置/调用前拒绝；
+13. 完整回归：D2-1 17/17、D2-2 14/14、D2-3 17/17、S1–S3、阶段2阶段1 19/19、阶段1 12/12、test_kb 30 OK。
 
 ### 9.2 真实模型人工抽样验收（由用户在本地提供密钥后执行）
 
@@ -194,5 +209,20 @@ class LLMProvider(Protocol):
 2. 模型输出是否可能污染 KB 或 pending（含失败日志/预览/导出）；
 3. 重试是否可能无限循环或成本失控（内容轮次与传输重试边界）；
 4. 网络异常/格式异常是否可能发布不完整故事；
-5. 密钥是否可能泄露到日志、异常、导出或仓库；
-6. 是否存在不必要的复杂化（第一版是否保持最小可运行）。
+5. 密钥是否可能泄露；
+6. 是否存在不必要的复杂化。
+
+## 13. Gemini 二审意见落实（2026-12-24）
+
+Gemini 二审裁定：有条件通过，提出 2 项必须修改项，均已落入本稿：
+
+1. **锁死传输重试与内容重写耦合边界 + 成本护栏**：
+   - 全流程总请求预算硬上限 = 9 次 HTTP（独立预算计数器）；
+   - 新增 `total_timeout_seconds`（10–300 且 ≥ 单次 timeout）作为单次生成墙钟护栏；
+   - 429/5xx 退避有上限；某轮传输重试耗尽直接终止，不进入下一内容轮；非法 JSON/超纲计入内容轮；
+   - `api_url` 强制 `https://`，仅 `127.0.0.1`/`localhost` 本机 mock 例外（已写入第 3、7 节）。
+2. **补齐日志脱敏与 pending 重放幂等**：
+   - `raw_response_preview` 与异常消息先正则脱敏（Bearer/sk-/key=/token= 及控制字符）再截断 1000 字；异常不拼 config/请求头；
+   - 失败路径先落盘带 `failure_id` 的完整日志，再经 D2-3 既有 `collect_from_failed_record` 收集；同一 `failure_id`/失败记录重放由既有来源四元组去重保证幂等，不改冻结 `reading_pending.py`（已写入第 8 节）。
+
+非阻断建议也已纳入：响应体 1MB 在流读取阶段按字节硬截断；真实模型 gated 抽样记录 `model`、`prompt_version`、`attempts_used`、`fail_reason`；新增 5 项对应黑盒测试（第 9.1 节第 8–12 项）。
