@@ -1,6 +1,6 @@
 # 目录清单（publish_mirror.py 自动生成，别手改）
 # 用途：网页版 GPT/Gemini 打不开 GitHub 目录页(tree)，需要目录结构时把这个文件的 blob 链接给它。
-# 目录：lab/english_kb    文件数（不含本清单）：95
+# 目录：lab/english_kb    文件数（不含本清单）：97
 
 路径	行数	字节	首行
 lab/english_kb/.gitignore	4	48	out/
@@ -34,6 +34,7 @@ lab/english_kb/acceptance_d2_5_3.py	548	31583	"""D2-5-3 专项验收：答题记
 lab/english_kb/acceptance_d2_5_4.py	468	23680	"""D2-5-4 阅读前端集成验收与冻结：串联全链路、多故事/多版本、多次答题、刷新/重启、异常路径与冻结哈希。"""
 lab/english_kb/acceptance_d2_6_a.py	1443	70181	"""第二阶段 A1：家长资料导入 20 项验收。
 lab/english_kb/acceptance_d2_6_b1.py	927	46454	"""第二阶段 B1 验收：阅读查词与句子讲解（13 项）。
+lab/english_kb/acceptance_d2_6_d.py	887	37574	#!/usr/bin/env python3
 lab/english_kb/acceptance_d2_6_f.py	1216	52343	"""第二阶段 F：学习报告 19 项验收。
 lab/english_kb/acceptance_d2_6_g.py	769	34583	"""第二阶段 G 验收：个性化基础（头像 / 主题 / 伙伴 / 星星，15 项）。
 lab/english_kb/acceptance_step1.py	277	11422	"""第一步验收测验：逐条执行 GPT 与 Gemini 布置的 12 项黑盒任务并打印实际结果。
@@ -58,12 +59,13 @@ lab/english_kb/docs/d2-5-4/frozen_hashes.json	37	3317	{
 lab/english_kb/docs/phase2-a/frozen_hashes.json	195	9768	{
 lab/english_kb/docs/phase2-b1/B1_IMPLEMENTATION_REPORT.md	101	11165	# 第二阶段 B1 实现交付说明（豆包，2026-12-24）
 lab/english_kb/docs/phase2-b1/frozen_hashes.json	160	8103	{
+lab/english_kb/docs/phase2-d/frozen_hashes.json	201	10189	{
 lab/english_kb/docs/phase2-f/frozen_hashes.json	184	9269	{
 lab/english_kb/docs/phase2-g/G_IMPLEMENTATION_REPORT.md	115	10815	# 第二阶段 G：个性化基础实现交付说明
 lab/english_kb/docs/phase2-g/frozen_hashes.json	176	8963	{
-lab/english_kb/frontend/app.js	1060	41697	"use strict";
+lab/english_kb/frontend/app.js	1758	70221	"use strict";
 lab/english_kb/frontend/index.html	28	882	<!doctype html>
-lab/english_kb/frontend/styles.css	372	17058	:root {
+lab/english_kb/frontend/styles.css	440	20606	:root {
 lab/english_kb/frontend_submit_lock_test.mjs	155	5619	import assert from "node:assert/strict";
 lab/english_kb/generate.py	90	4164	"""《三国演义》英语短文生成（第一步测试用的确定性模板版）。
 lab/english_kb/kb.py	709	31550	"""知识底座核心：词汇/语法档案 + 家长审核 + 知识边界检查。

@@ -53,6 +53,33 @@ const state = {
     data: null,
     error: "",
   },
+  parent: {
+    tab: "import",
+    imports: [],
+    listLoaded: false,
+    listLoading: false,
+    listError: "",
+    importId: "",
+    detail: null,
+    detailLoading: false,
+    detailError: "",
+    filter: "all",
+    confirm: null,
+    submittingItemId: "",
+    reviewNotice: "",
+    noteDrafts: {},
+    exportLoading: false,
+    exportError: "",
+    exportResult: null,
+    form: {
+      filename: "notes.txt",
+      format: "",
+      content: "",
+      error: "",
+      submitting: false,
+      result: null,
+    },
+  },
 };
 
 function freshExplain(storyKey) {
@@ -561,6 +588,7 @@ function renderHome() {
     ${renderProfileCard()}
     <div class="report-entry">
       <button class="secondary-btn" type="button" data-action="open-report">家长报告</button>
+      <button class="secondary-btn parent-entry" type="button" data-action="open-parent">家长工作台</button>
     </div>
     <section class="hero card">
       <div>
@@ -966,6 +994,612 @@ async function openReport(days) {
   }
 }
 
+// --- 第二阶段 D：家长工作台（导入资料 / 我的导入 / 逐条审核 / 候选导出） ---
+// 只调用 A1 已冻结的 5 个端点；不写词库、不写待审核队列、不调用模型、不新增接口。
+const PARENT_MAX_CONTENT_CHARS = 32000;
+const PARENT_MAX_LINES = 2000;
+const PARENT_KIND_LABELS = { word: "词", needs_review: "待确认", sentence: "句子", skipped: "跳过" };
+const PARENT_STATUS_LABELS = { pending: "待审核", approved: "已通过", rejected: "已拒绝" };
+const PARENT_REASON_LABELS = {
+  suspected_split_word: "疑似被拆开的词",
+  page_number: "页码",
+  header: "标题",
+  invalid_word: "非法词",
+  too_long: "单行超长",
+};
+const PARENT_FILTERS = [
+  { id: "all", label: "全部" },
+  { id: "pending", label: "待审核" },
+  { id: "approved", label: "已通过" },
+  { id: "rejected", label: "已拒绝" },
+  { id: "word", label: "词" },
+  { id: "needs_review", label: "待确认" },
+  { id: "sentence", label: "句子" },
+  { id: "skipped", label: "跳过" },
+];
+const PARENT_EXPORT_SCOPE = "导出范围是当前孩子全部导入记录中已通过审核的词条，不是只导出当前这份资料。";
+const PARENT_EXPORT_NOTE = "只生成候选文件，没有写入词库，也没有进入待审核队列。";
+const PARENT_REVIEW_NOTE = "审核终态不可撤销；如需重新审核，请用不同资料名或不同内容重新导入。";
+
+function parentContentStats(content) {
+  const text = String(content ?? "");
+  const chars = Array.from(text).length;
+  const lines = text === "" ? 0 : text.split(/\r\n|\r|\n/).length;
+  return { chars, lines };
+}
+
+function parentCountText(stats) {
+  return `字符 ${stats.chars} / ${PARENT_MAX_CONTENT_CHARS} · 行 ${stats.lines} / ${PARENT_MAX_LINES}（以服务端为准）`;
+}
+
+function parentOverLimitText() {
+  return `内容超过上限（${PARENT_MAX_CONTENT_CHARS} 字符 / ${PARENT_MAX_LINES} 行），请分批导入。`;
+}
+
+function parentIsOverLimit(stats) {
+  return stats.chars > PARENT_MAX_CONTENT_CHARS || stats.lines > PARENT_MAX_LINES;
+}
+
+function parentSafeFilename(name) {
+  const raw = String(name ?? "").replace(/[\u0000-\u001f\u007f]/g, "");
+  return raw.replace(/[\\/:*?"<>|]/g, "_").trim().slice(0, 120);
+}
+
+function parentFormatLabel(format) {
+  const value = String(format ?? "");
+  if (value === "text") return "文本";
+  if (value === "csv") return "CSV";
+  if (value === "") return "自动识别";
+  return value;
+}
+
+function parentFilterMatch(item, filter) {
+  const id = String(filter || "all");
+  if (id === "all") return true;
+  if (id === "pending" || id === "approved" || id === "rejected") {
+    return String((item && item.status) || "") === id;
+  }
+  return String((item && item.kind) || "") === id;
+}
+
+function parentItemsOf(detail) {
+  return detail && Array.isArray(detail.items) ? detail.items : [];
+}
+
+function parentFindItem(itemId) {
+  const items = parentItemsOf(state.parent.detail);
+  const want = String(itemId || "");
+  return items.find((it) => String((it && it.item_id) || "") === want) || null;
+}
+
+function parentImportErrorMessage(err) {
+  const code = (err && err.code) || "";
+  if (code === "import_too_large") {
+    return `内容太大，请分批导入（上限 ${PARENT_MAX_CONTENT_CHARS} 字符 / ${PARENT_MAX_LINES} 行）。`;
+  }
+  if (code === "payload_too_large") {
+    return "请求体超过 64KB（中文约 3 字节/字符），请减少内容或分批导入。";
+  }
+  if (code === "unsupported_format") return "不支持的格式，请选择文本或 CSV。";
+  if (code === "invalid_request") return "请求内容不合法，请检查资料名和内容。";
+  if (code === "invalid_json") return "内容编码不是 UTF-8，请另存为 UTF-8 后再导入。";
+  return (err && err.message) || "导入失败，请稍后再试。";
+}
+
+function parentDetailErrorMessage(err) {
+  const code = (err && err.code) || "";
+  if (code === "import_not_found") return "找不到这份导入记录，可能属于其他孩子或已被移除。";
+  if (code === "import_corrupt") return "导入记录已损坏，无法读取，请重新导入。";
+  return (err && err.message) || "导入记录暂时无法读取，请稍后再试。";
+}
+
+function renderParent() {
+  const p = state.parent;
+  const tabs = [
+    { id: "import", label: "导入资料" },
+    { id: "list", label: "我的导入" },
+    { id: "review", label: "审核" },
+  ].map((t) => {
+    const active = p.tab === t.id;
+    return `<button type="button" class="secondary-btn parent-tab${active ? " active" : ""}"` +
+      ` data-action="parent-tab" data-tab="${escapeHtml(t.id)}">${escapeHtml(t.label)}</button>`;
+  }).join("");
+
+  let body = "";
+  if (p.tab === "list") body = renderParentListTab();
+  else if (p.tab === "review") body = renderParentReviewTab();
+  else body = renderParentImportTab();
+
+  app.innerHTML = `
+    <section class="parent-view" data-parent-view>
+      <div class="section-title"><h3>家长工作台</h3><span>资料导入与审核</span></div>
+      <div class="parent-tabs">${tabs}</div>
+      ${p.reviewNotice ? `<div class="parent-notice error-banner" role="alert">${escapeHtml(p.reviewNotice)}</div>` : ""}
+      ${body}
+      <div class="parent-actions">
+        <button class="secondary-btn" type="button" data-action="open-report">家长报告</button>
+        <button class="primary-btn" type="button" data-action="home">返回小书房</button>
+      </div>
+    </section>`;
+}
+
+function renderParentImportTab() {
+  const p = state.parent;
+  const f = p.form;
+  const stats = parentContentStats(f.content);
+  const over = parentIsOverLimit(stats);
+  const result = f.result
+    ? `<div class="parent-result card" data-parent-import-result>
+        <div class="parent-result-title">${f.result.created ? "已导入草稿" : "这份资料已经导入过，没有重复创建"}</div>
+        <div class="parent-meta">资料名：${escapeHtml(f.result.filename)}</div>
+        <div class="parent-meta">词 ${escapeHtml(f.result.stats.word_items ?? 0)} · 待确认 ${escapeHtml(f.result.stats.needs_review_items ?? 0)}
+          · 句子 ${escapeHtml(f.result.stats.sentence_items ?? 0)} · 跳过 ${escapeHtml(f.result.stats.skipped_items ?? 0)}</div>
+        <div class="parent-meta">共 ${escapeHtml(f.result.item_count)} 条草稿</div>
+        <button class="secondary-btn" type="button" data-action="parent-open-import"
+          data-import-id="${escapeHtml(f.result.import_id)}">去审核</button>
+      </div>`
+    : "";
+  return `
+    <section class="parent-import card">
+      <div class="parent-field">
+        <label for="parentFilename">资料名</label>
+        <input id="parentFilename" class="parent-input" type="text" maxlength="120"
+          data-parent-field="filename" value="${escapeHtml(f.filename)}"${f.submitting ? " disabled" : ""}>
+      </div>
+      <div class="parent-field">
+        <label for="parentFormat">格式</label>
+        <select id="parentFormat" class="parent-select" data-parent-field="format"${f.submitting ? " disabled" : ""}>
+          <option value=""${f.format === "" ? " selected" : ""}>自动识别</option>
+          <option value="text"${f.format === "text" ? " selected" : ""}>文本</option>
+          <option value="csv"${f.format === "csv" ? " selected" : ""}>CSV</option>
+        </select>
+      </div>
+      <div class="parent-field">
+        <label for="parentContent">内容</label>
+        <textarea id="parentContent" class="parent-textarea" rows="8" data-parent-field="content"
+          placeholder="把单词表或课文粘贴到这里"${f.submitting ? " disabled" : ""}>${escapeHtml(f.content)}</textarea>
+      </div>
+      <div class="parent-count" data-parent-count>${escapeHtml(parentCountText(stats))}</div>
+      <div class="parent-warn error-banner" data-parent-warn role="alert">${over ? escapeHtml(parentOverLimitText()) : ""}</div>
+      ${f.error ? `<div class="parent-error error-banner" role="alert">${escapeHtml(f.error)}</div>` : ""}
+      ${result}
+      <div class="parent-form-actions">
+        <button class="secondary-btn" type="button" data-action="parent-read-file"${f.submitting ? " disabled" : ""}>从文件读取</button>
+        <input class="parent-file" type="file" accept=".txt,.csv" data-parent-file hidden>
+        <button class="primary-btn" type="button" data-action="parent-submit-import"${f.submitting || over ? " disabled" : ""}>${f.submitting ? "正在导入…" : "导入资料"}</button>
+      </div>
+      <div class="parent-hint">导入后只是草稿，逐条审核通过后才会进入候选文件；候选文件不会自动写入词库。</div>
+    </section>`;
+}
+
+function renderParentListTab() {
+  const p = state.parent;
+  if (p.listLoading) return `<div class="loading-card">正在读取导入记录…</div>`;
+  if (p.listError) {
+    return `<div class="parent-error error-banner" role="alert">${escapeHtml(p.listError)}</div>
+      <div class="parent-actions">
+        <button class="secondary-btn" type="button" data-action="parent-retry-list">重新读取</button>
+      </div>`;
+  }
+  if (!p.imports.length) {
+    return `<div class="empty-state">还没有导入记录。先在「导入资料」里粘贴或读取一份资料。</div>`;
+  }
+  const rows = p.imports.map((imp) => {
+    const st = (imp && imp.stats) || {};
+    return `
+      <div class="parent-import-row card">
+        <div>
+          <h4>${escapeHtml(imp.filename)} <span class="parent-meta">· ${escapeHtml(parentFormatLabel(imp.format))}</span></h4>
+          <div class="parent-meta">导入于 ${escapeHtml(reportTime(imp.created_at))} · 共 ${escapeHtml(imp.item_count)} 条</div>
+          <div class="parent-meta">词 ${escapeHtml(st.word_items ?? 0)} · 待确认 ${escapeHtml(st.needs_review_items ?? 0)}
+            · 句子 ${escapeHtml(st.sentence_items ?? 0)} · 跳过 ${escapeHtml(st.skipped_items ?? 0)}</div>
+        </div>
+        <button class="secondary-btn" type="button" data-action="parent-open-import"
+          data-import-id="${escapeHtml(imp.import_id)}">去审核</button>
+      </div>`;
+  }).join("");
+  return `<section class="parent-list">${rows}</section>`;
+}
+
+function renderParentReviewTab() {
+  const p = state.parent;
+  if (p.detailLoading) return `<div class="loading-card">正在读取这份资料…</div>`;
+  if (p.detailError) {
+    return `<div class="parent-error error-banner" role="alert">${escapeHtml(p.detailError)}</div>
+      <div class="parent-actions">
+        <button class="secondary-btn" type="button" data-action="parent-retry-detail">重新读取</button>
+        <button class="secondary-btn" type="button" data-action="parent-tab" data-tab="list">返回列表</button>
+      </div>`;
+  }
+  if (!p.detail) {
+    return `<div class="empty-state">还没有选中导入记录。请到「我的导入」里选一份资料。</div>`;
+  }
+  const imp = p.detail;
+  const items = parentItemsOf(imp);
+  const filters = PARENT_FILTERS.map((f) => {
+    const active = p.filter === f.id;
+    return `<button type="button" class="secondary-btn parent-filter${active ? " active" : ""}"` +
+      ` data-action="parent-filter" data-filter="${escapeHtml(f.id)}">${escapeHtml(f.label)}</button>`;
+  }).join("");
+  const visible = items.filter((it) => parentFilterMatch(it, p.filter));
+  const cards = visible.map((it) => renderParentItem(it)).join("");
+  return `
+    <section class="parent-review">
+      <div class="parent-summary card">
+        <div><strong>${escapeHtml(imp.filename)}</strong> · ${escapeHtml(parentFormatLabel(imp.format))}</div>
+        <div class="parent-meta">导入于 ${escapeHtml(reportTime(imp.created_at))} · 共 ${escapeHtml(items.length)} 条</div>
+        <div class="parent-meta">${escapeHtml(PARENT_REVIEW_NOTE)}</div>
+      </div>
+      <div class="parent-filters">${filters}</div>
+      <div class="parent-items">${cards || `<div class="empty-state">这个筛选条件下没有条目。</div>`}</div>
+      ${renderParentExport()}
+    </section>`;
+}
+
+function renderParentItem(item) {
+  const p = state.parent;
+  const itemId = String((item && item.item_id) || "");
+  const kind = String((item && item.kind) || "");
+  const status = String((item && item.status) || "pending");
+  const isPending = status === "pending";
+  const word = item && item.word ? String(item.word) : "";
+  const wordRaw = item && item.word_raw ? String(item.word_raw) : "";
+  const meaning = item && item.meaning ? String(item.meaning) : "";
+  const alts = item && Array.isArray(item.alt_meanings) ? item.alt_meanings : [];
+  const sources = item && Array.isArray(item.sources) ? item.sources : [];
+  const reason = item && item.reason ? String(item.reason) : "";
+  const text = item && item.text ? String(item.text) : "";
+  const confirmed = Boolean(p.confirm && p.confirm.itemId === itemId);
+  const busy = p.submittingItemId === itemId;
+
+  const head = word
+    ? `<span class="parent-word">${escapeHtml(word)}</span>`
+    : (wordRaw ? `<span class="parent-word-raw">${escapeHtml(wordRaw)}</span>` : "");
+  const conflict = item && item.conflict === true
+    ? `<span class="parent-conflict">释义不一致</span>`
+    : "";
+  const meaningLine = meaning ? `<div class="parent-meaning">释义：${escapeHtml(meaning)}</div>` : "";
+  const altLine = alts.length
+    ? `<div class="parent-alt">其他释义：${alts.map((a) => `<span class="parent-alt-item">${escapeHtml(a)}</span>`).join("、")}</div>`
+    : "";
+  const textLine = text ? `<div class="parent-text">${escapeHtml(text)}</div>` : "";
+  const reasonLine = reason
+    ? `<div class="parent-reason">${escapeHtml(PARENT_REASON_LABELS[reason] || reason)}</div>`
+    : "";
+  const sourceLines = sources.map((s) =>
+    `<div class="parent-source">第 ${escapeHtml(s && s.line_no)} 行：${escapeHtml(s && s.raw_line)}</div>`).join("");
+
+  let noteBlock = "";
+  if (isPending) {
+    noteBlock = `<input class="parent-note" type="text" maxlength="120" placeholder="备注（可选）"` +
+      ` data-parent-note="${escapeHtml(itemId)}" value="${escapeHtml(p.noteDrafts[itemId] || "")}"${busy ? " disabled" : ""}>`;
+  } else if (item && item.review_note) {
+    noteBlock = `<div class="parent-meta">备注：${escapeHtml(item.review_note)}</div>`;
+  }
+
+  let actions = "";
+  if (isPending && confirmed) {
+    const label = p.confirm.decision === "rejected" ? "拒绝" : "通过";
+    actions = `
+      <div class="parent-confirm" data-parent-confirm>
+        <div class="parent-confirm-text">即将把这条标记为「${escapeHtml(label)}」，审核终态不可撤销。</div>
+        <div class="parent-confirm-actions">
+          <button class="primary-btn" type="button" data-action="parent-confirm-review"${busy ? " disabled" : ""}>${busy ? "正在提交…" : `确认${label}`}</button>
+          <button class="secondary-btn" type="button" data-action="parent-cancel-review"${busy ? " disabled" : ""}>取消</button>
+        </div>
+      </div>`;
+  } else if (isPending) {
+    actions = `
+      <div class="parent-item-actions">
+        <button class="primary-btn" type="button" data-action="parent-review" data-item-id="${escapeHtml(itemId)}" data-decision="approved"${busy ? " disabled" : ""}>通过</button>
+        <button class="secondary-btn" type="button" data-action="parent-review" data-item-id="${escapeHtml(itemId)}" data-decision="rejected"${busy ? " disabled" : ""}>拒绝</button>
+      </div>`;
+  } else {
+    const when = item && item.reviewed_at ? ` · ${reportTime(item.reviewed_at)}` : "";
+    actions = `
+      <div class="parent-item-actions">
+        <button class="primary-btn" type="button" disabled>通过</button>
+        <button class="secondary-btn" type="button" disabled>拒绝</button>
+        <span class="parent-item-status">${escapeHtml(PARENT_STATUS_LABELS[status] || status)}${escapeHtml(when)}</span>
+      </div>`;
+  }
+
+  return `
+    <article class="parent-item card" data-item-id="${escapeHtml(itemId)}" data-kind="${escapeHtml(kind)}" data-status="${escapeHtml(status)}">
+      <div class="parent-item-head">
+        <span class="parent-kind">${escapeHtml(PARENT_KIND_LABELS[kind] || kind)}</span>
+        ${head}${conflict}
+        <span class="parent-status parent-status-${escapeHtml(status)}">${escapeHtml(PARENT_STATUS_LABELS[status] || status)}</span>
+      </div>
+      ${meaningLine}${altLine}${textLine}${reasonLine}
+      <div class="parent-sources">${sourceLines}</div>
+      ${noteBlock}${actions}
+    </article>`;
+}
+
+function renderParentExport() {
+  const p = state.parent;
+  let result = "";
+  if (p.exportResult) {
+    const r = p.exportResult;
+    const zero = Number(r.entry_count) === 0;
+    result = `
+      <div class="parent-export-result" data-parent-export-result>
+        <div>${escapeHtml(PARENT_EXPORT_SCOPE)}</div>
+        <div>已通过词条：${escapeHtml(r.entry_count)} 条${zero ? "（还没有通过审核的词条）" : ""}</div>
+        <div>导出校验值：<code class="parent-export-hash">${escapeHtml(r.export_hash)}</code></div>
+        <div>候选文件位置：<code class="parent-export-path">${escapeHtml(r.export_path)}</code></div>
+        <div class="parent-meta">${escapeHtml(PARENT_EXPORT_NOTE)}</div>
+      </div>`;
+  }
+  return `
+    <section class="parent-export card">
+      <div class="parent-export-head">导出候选</div>
+      <div class="parent-meta">${escapeHtml(PARENT_EXPORT_SCOPE)}</div>
+      ${p.exportError ? `<div class="parent-error error-banner" role="alert">${escapeHtml(p.exportError)}</div>` : ""}
+      ${result}
+      <div class="parent-actions">
+        <button class="primary-btn" type="button" data-action="parent-export"${p.exportLoading ? " disabled" : ""}>${p.exportLoading ? "正在导出…" : "导出该孩子全部已通过词条"}</button>
+      </div>
+    </section>`;
+}
+
+function parentQuery(selector) {
+  return typeof app.querySelector === "function" ? app.querySelector(selector) : null;
+}
+
+function parentUpdateCount() {
+  const f = state.parent.form;
+  const stats = parentContentStats(f.content);
+  const over = parentIsOverLimit(stats);
+  const counter = parentQuery("[data-parent-count]");
+  if (counter) counter.textContent = parentCountText(stats);
+  const warn = parentQuery("[data-parent-warn]");
+  if (warn) warn.textContent = over ? parentOverLimitText() : "";
+  const submit = parentQuery('[data-action="parent-submit-import"]');
+  if (submit) submit.disabled = over || f.submitting;
+}
+
+async function refreshImports() {
+  const p = state.parent;
+  p.listLoading = true;
+  p.listError = "";
+  if (state.view === "parent") renderParent();
+  try {
+    const data = await apiFetch("/imports");
+    p.imports = Array.isArray(data.imports) ? data.imports : [];
+    p.listLoaded = true;
+    p.listError = "";
+  } catch (err) {
+    p.imports = [];
+    p.listLoaded = false;
+    p.listError = (err && err.message) || "导入记录暂时无法读取，请稍后再试。";
+  } finally {
+    p.listLoading = false;
+    if (state.view === "parent") renderParent();
+  }
+}
+
+async function openParent() {
+  state.view = "parent";
+  state.parent.tab = "import";
+  state.parent.reviewNotice = "";
+  renderParent();
+  await refreshImports();
+}
+
+async function openImportDetail(importId) {
+  const p = state.parent;
+  state.view = "parent";
+  p.tab = "review";
+  p.importId = String(importId || "");
+  p.detail = null;
+  p.detailLoading = true;
+  p.detailError = "";
+  p.filter = "all";
+  p.confirm = null;
+  p.reviewNotice = "";
+  p.noteDrafts = {};
+  p.exportResult = null;
+  p.exportError = "";
+  renderParent();
+  try {
+    const data = await apiFetch(`/imports/${encodeURIComponent(p.importId)}`);
+    p.detail = data.import || null;
+    p.detailError = "";
+  } catch (err) {
+    p.detail = null;
+    p.detailError = parentDetailErrorMessage(err);
+  } finally {
+    p.detailLoading = false;
+    if (state.view === "parent") renderParent();
+  }
+}
+
+async function reloadDetail() {
+  const p = state.parent;
+  if (!p.importId) return;
+  try {
+    const data = await apiFetch(`/imports/${encodeURIComponent(p.importId)}`);
+    p.detail = data.import || null;
+    p.detailError = "";
+  } catch (err) {
+    p.detail = null;
+    p.detailError = parentDetailErrorMessage(err);
+  }
+}
+
+async function submitParentImport() {
+  const p = state.parent;
+  const f = p.form;
+  if (f.submitting) return;
+  const stats = parentContentStats(f.content);
+  if (parentIsOverLimit(stats)) {
+    f.error = parentOverLimitText();
+    renderParent();
+    return;
+  }
+  if (!String(f.content || "").trim()) {
+    f.error = "请先粘贴或读取要导入的内容。";
+    renderParent();
+    return;
+  }
+  const filename = parentSafeFilename(f.filename);
+  if (!filename) {
+    f.error = "请填写资料名。";
+    renderParent();
+    return;
+  }
+  f.filename = filename;
+  f.submitting = true;
+  f.error = "";
+  f.result = null;
+  renderParent();
+  const body = { filename, content: f.content };
+  if (f.format === "text" || f.format === "csv") body.format = f.format;
+  try {
+    const data = await apiFetch("/imports", { method: "POST", body: JSON.stringify(body) });
+    f.submitting = false;
+    f.error = "";
+    f.result = {
+      import_id: String(data.import_id || ""),
+      filename,
+      created: data.created === true,
+      item_count: data.item_count ?? 0,
+      stats: (data.stats && typeof data.stats === "object") ? data.stats : {},
+    };
+    await refreshImports();
+    if (state.view === "parent") renderParent();
+  } catch (err) {
+    f.submitting = false;
+    f.result = null;
+    f.error = parentImportErrorMessage(err);
+    if (state.view === "parent") renderParent();
+  }
+}
+
+function parentPickFile() {
+  const input = parentQuery("[data-parent-file]");
+  if (input && typeof input.click === "function") {
+    input.click();
+    return;
+  }
+  state.parent.form.error = "当前环境不支持读取本地文件，请直接粘贴内容。";
+  renderParent();
+}
+
+function parentReadFile(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const f = state.parent.form;
+  if (typeof FileReader === "undefined") {
+    f.error = "当前环境不支持读取本地文件，请直接粘贴内容。";
+    renderParent();
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    f.content = String(reader.result || "");
+    const safe = parentSafeFilename(file.name || "");
+    if (safe) f.filename = safe;
+    f.error = "";
+    f.result = null;
+    if (state.view === "parent") renderParent();
+  };
+  reader.onerror = () => {
+    f.error = "读取文件失败，请另存为 UTF-8 后重试。";
+    if (state.view === "parent") renderParent();
+  };
+  reader.readAsText(file, "UTF-8");
+}
+
+function parentAskReview(itemId, decision) {
+  const p = state.parent;
+  const item = parentFindItem(itemId);
+  if (!item || String(item.status || "") !== "pending") return;
+  p.confirm = {
+    itemId: String(itemId || ""),
+    decision: decision === "rejected" ? "rejected" : "approved",
+    note: String(p.noteDrafts[String(itemId || "")] || ""),
+  };
+  p.reviewNotice = "";
+  renderParent();
+}
+
+function parentCancelReview() {
+  state.parent.confirm = null;
+  renderParent();
+}
+
+async function parentConfirmReview() {
+  const p = state.parent;
+  const c = p.confirm;
+  if (!c || p.submittingItemId) return;
+  p.submittingItemId = c.itemId;
+  p.reviewNotice = "";
+  renderParent();
+  const body = { decision: c.decision };
+  const note = String(c.note || "").trim();
+  if (note) body.note = note;
+  const path = `/imports/${encodeURIComponent(p.importId)}/items/${encodeURIComponent(c.itemId)}/review`;
+  try {
+    const data = await apiFetch(path, { method: "POST", body: JSON.stringify(body) });
+    p.confirm = null;
+    p.submittingItemId = "";
+    const item = parentFindItem(c.itemId);
+    if (item) {
+      item.status = String(data.status || c.decision);
+      item.reviewed_at = data.reviewed_at || item.reviewed_at;
+      if (note) item.review_note = note;
+    }
+    if (state.view === "parent") renderParent();
+  } catch (err) {
+    p.submittingItemId = "";
+    const code = (err && err.code) || "";
+    if (code === "import_state_conflict") {
+      p.confirm = null;
+      p.reviewNotice = "这条已经审核过，不能再改判。";
+      await reloadDetail();
+    } else if (code === "item_not_found" || code === "import_not_found") {
+      p.confirm = null;
+      p.reviewNotice = "找不到这条记录，已返回列表。";
+      p.tab = "list";
+      p.detail = null;
+      await refreshImports();
+    } else {
+      p.reviewNotice = (err && err.message) || "审核失败，请稍后再试。";
+    }
+    if (state.view === "parent") renderParent();
+  }
+}
+
+async function parentExport() {
+  const p = state.parent;
+  if (!p.importId || p.exportLoading) return;
+  p.exportLoading = true;
+  p.exportError = "";
+  p.exportResult = null;
+  renderParent();
+  try {
+    const data = await apiFetch(`/imports/${encodeURIComponent(p.importId)}/export`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    p.exportResult = {
+      entry_count: data.entry_count ?? 0,
+      export_hash: String(data.export_hash || ""),
+      export_path: String(data.export_path || ""),
+    };
+    p.exportError = "";
+  } catch (err) {
+    p.exportResult = null;
+    p.exportError = (err && err.message) || "导出失败，请稍后再试。";
+  } finally {
+    p.exportLoading = false;
+    if (state.view === "parent") renderParent();
+  }
+}
+
 app.addEventListener("click", (event) => {
   if (state.submitting) return;
   const target = event.target.closest("[data-action]");
@@ -1032,13 +1666,77 @@ app.addEventListener("click", (event) => {
     openReport(raw === "" || raw === undefined ? null : Number(raw));
   } else if (action === "report-retry") {
     openReport(state.report.days);
+  } else if (action === "open-parent") {
+    openParent();
+  } else if (action === "parent-tab") {
+    const tab = target.dataset.tab || "import";
+    state.view = "parent";
+    state.parent.tab = tab === "list" || tab === "review" ? tab : "import";
+    state.parent.reviewNotice = "";
+    state.parent.confirm = null;
+    renderParent();
+    if (state.parent.tab === "list") refreshImports();
+  } else if (action === "parent-open-import") {
+    openImportDetail(target.dataset.importId || "");
+  } else if (action === "parent-retry-list") {
+    refreshImports();
+  } else if (action === "parent-retry-detail") {
+    reloadDetail().then(() => { if (state.view === "parent") renderParent(); });
+  } else if (action === "parent-filter") {
+    state.parent.filter = target.dataset.filter || "all";
+    state.parent.confirm = null;
+    renderParent();
+  } else if (action === "parent-review") {
+    parentAskReview(target.dataset.itemId || "", target.dataset.decision || "");
+  } else if (action === "parent-confirm-review") {
+    parentConfirmReview();
+  } else if (action === "parent-cancel-review") {
+    parentCancelReview();
+  } else if (action === "parent-export") {
+    parentExport();
+  } else if (action === "parent-submit-import") {
+    submitParentImport();
+  } else if (action === "parent-read-file") {
+    parentPickFile();
+  }
+});
+
+app.addEventListener("input", (event) => {
+  const field = event.target.closest("[data-parent-field]");
+  if (field) {
+    const name = field.dataset.parentField;
+    const f = state.parent.form;
+    if (name === "filename") f.filename = field.value || "";
+    else if (name === "format") f.format = field.value || "";
+    else if (name === "content") f.content = field.value || "";
+    if (state.view === "parent" && name === "content") parentUpdateCount();
+    return;
+  }
+  const note = event.target.closest("[data-parent-note]");
+  if (note) {
+    state.parent.noteDrafts[String(note.dataset.parentNote || "")] = note.value || "";
   }
 });
 
 app.addEventListener("change", (event) => {
   const input = event.target.closest('[data-action="select-answer"]');
-  if (!input) return;
-  onAnswerSelected(input.dataset.questionId, input.value);
+  if (input) {
+    onAnswerSelected(input.dataset.questionId, input.value);
+    return;
+  }
+  const fileInput = event.target.closest("[data-parent-file]");
+  if (fileInput) {
+    parentReadFile(fileInput);
+    return;
+  }
+  const field = event.target.closest("[data-parent-field]");
+  if (field) {
+    const name = field.dataset.parentField;
+    const f = state.parent.form;
+    if (name === "filename") f.filename = field.value || "";
+    else if (name === "format") f.format = field.value || "";
+    else if (name === "content") f.content = field.value || "";
+  }
 });
 
 brandHome.addEventListener("click", () => {

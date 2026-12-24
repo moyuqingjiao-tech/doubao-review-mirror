@@ -370,3 +370,71 @@ button:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none !importan
   .card { box-shadow: none !important; border: 1px solid #999999 !important; background: #ffffff !important; color: #000000 !important; }
   .report-table tr, .report-card, .report-wrong-item { break-inside: avoid; }
 }
+
+/* --- 第二阶段 D：家长工作台（只追加，不改既有规则） --- */
+.parent-entry { margin-left: 10px; }
+.parent-view { display: block; }
+.parent-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 16px; }
+.parent-tab.active { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(20, 125, 120, 0.25); }
+.parent-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.parent-import { padding: 16px; display: grid; gap: 12px; }
+.parent-field { display: grid; gap: 6px; }
+.parent-field label { font-weight: 700; font-size: 14px; }
+.parent-input,
+.parent-select,
+.parent-textarea,
+.parent-note {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: 14px;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--paper); color: var(--ink);
+}
+.parent-textarea { min-height: 140px; resize: vertical; }
+.parent-count { color: var(--muted); font-size: 13px; }
+.parent-warn:empty { display: none; }
+.parent-error { margin: 0; }
+.parent-hint { color: var(--muted); font-size: 13px; }
+.parent-form-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.parent-file { display: none; }
+.parent-result { padding: 14px 16px; display: grid; gap: 6px; }
+.parent-result-title { font-weight: 800; }
+.parent-meta { color: var(--muted); font-size: 13px; }
+.parent-list { display: grid; gap: 12px; }
+.parent-import-row {
+  padding: 14px 16px; display: flex; align-items: center;
+  justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.parent-summary { padding: 14px 16px; display: grid; gap: 4px; margin-bottom: 12px; }
+.parent-filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+.parent-filter.active { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(20, 125, 120, 0.25); }
+.parent-items { display: grid; gap: 12px; }
+.parent-item { padding: 14px 16px; display: grid; gap: 6px; }
+.parent-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.parent-kind { border: 1px solid var(--line); border-radius: 12px; padding: 2px 10px; font-size: 12px; color: var(--muted); }
+.parent-word { font-size: 18px; font-weight: 800; }
+.parent-word-raw { font-size: 16px; font-weight: 700; color: var(--muted); }
+.parent-conflict { border: 1px solid var(--red); color: var(--red); border-radius: 12px; padding: 2px 10px; font-size: 12px; }
+.parent-status { margin-left: auto; font-size: 12px; color: var(--muted); }
+.parent-status-approved { color: var(--teal); }
+.parent-status-rejected { color: var(--red); }
+.parent-meaning,
+.parent-alt,
+.parent-text,
+.parent-reason,
+.parent-source { font-size: 14px; }
+.parent-text { font-style: italic; }
+.parent-reason { color: var(--muted); }
+.parent-sources { display: grid; gap: 2px; color: var(--muted); font-size: 13px; }
+.parent-item-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.parent-item-status { color: var(--muted); font-size: 13px; }
+.parent-confirm {
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+  display: grid; gap: 8px; background: var(--paper);
+}
+.parent-confirm-text { font-weight: 700; }
+.parent-confirm-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.parent-export { padding: 14px 16px; display: grid; gap: 8px; margin-top: 16px; }
+.parent-export-head { font-weight: 800; }
+.parent-export-result { display: grid; gap: 4px; font-size: 14px; }
+.parent-export-hash,
+.parent-export-path { font-family: inherit; word-break: break-all; }
+.parent-notice { margin: 0 0 12px; }
