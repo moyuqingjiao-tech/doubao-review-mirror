@@ -56,7 +56,7 @@ class GenerationContext:
     started_at_monotonic: float = ...
 ```
 
-- **创建时机与归属**：每次 `ReadingEngine.generate_story()` 开始时创建且仅创建一个 `GenerationContext`，按本次实际 `max_attempts`（1–3）与配置 `max_transport_retries` 计算 `max_http_requests = max_attempts * (1 + max_transport_retries)`，硬上限 9；`generate_story()` 结束（无论成功/异常）在 `finally` 中销毁，不跨调用复用。
+- **创建顺序与时机**：`generate_story()` 开始时**先读取并通过 `_effective_max_attempts()` 校验本次实际 `max_attempts`（1–3，排除 bool）**，**再创建且仅创建一个 `GenerationContext`**（此时才计算 `max_http_requests = max_attempts * (1 + max_transport_retries)`，硬上限 9），随后才允许发生任何模型请求；初稿、重写、传输重试共用同一个上下文。`generate_story()` 结束（无论成功/异常）在 `finally` 中销毁，不跨调用复用。
 - **传递方式**：使用标准库 `contextvars.ContextVar`（或在 `reading_engine.py` 最小接线中显式传入）；`OpenAICompatibleProvider` 在每次请求时读取当前上下文，不自己创建/重置上下文。`FakeLLM(responses)` 签名和行为完全不变，不读取该上下文，D2-2 测试无需修改。若 Provider 在 `generate_story()` 之外被直接调用（仅单元测试），Provider 使用显式可选参数 `context=None` 接收上下文，或在该调用内用局部 `with generation_context(...)` 作用域创建一次性上下文（预算 `1 + max_transport_retries`）；不得裸改/覆盖全局或默认上下文，不污染、不共享其他任务。
 - **ContextVar Token 与预算原子性**：进入作用域时显式保存 `token = ctx_var.set(ctx)`，仅在持有该 token 的 `finally` 中调用 `ctx_var.reset(token)`，避免跨帧/嵌套误复位（使用标准库上下文管理器封装）；`check_and_consume_budget()` 在**同一把 `threading.Lock`** 内完成「检查 remaining > 0、检查 requests_used < max_http_requests、requests_used += 1」三步，防止并发/重入竞态超发请求。
 - **贯穿范围**：同一上下文贯穿初稿、全部内容重写、每轮传输重试、退避等待和响应体读取全过程；内容重写不会重置 deadline，也不会重新获得 9 次预算。
@@ -66,7 +66,7 @@ class GenerationContext:
   1. 使用标准库 `socket` / `ssl` / `selectors`（或 `select.select`）实现受控 HTTP/HTTPS 读取：连接、TLS 握手、发送请求、读取状态行/响应头/响应体全部设为非阻塞，每轮 `select` 超时取 `min(remaining, 0.05s)` 这类小切片，**每轮循环开始都重新计算 `remaining = deadline_monotonic - time.monotonic()`**；`remaining <= 0` 立即关闭 socket/响应并抛 `LLMTransportError(error_code=deadline_exceeded)`。
   2. 非阻塞 `recv()` 只取当前已到达的字节后立即返回，不等待凑满 64KB 或 Content-Length；因此即使服务器持续每 0.1s 发一小块、每块间隔都远小于 socket timeout，循环也能在 deadline 到达时精确中断。
   3. 最小 HTTP/1.1 响应解析支持 HTTP(S)、状态行、响应头、Content-Length 和 chunked transfer encoding（按到达增量解码）；响应体按已读取字节累计，超过 1MB（含 chunked 解码后）立即关闭连接并抛 `LLMResponseFormatError(error_code=response_too_large)`；此分类优先于 deadline（若超限时 deadline 仍充足，不得标成 deadline_exceeded）。
-  4. **DNS 解析不阻塞主流程 deadline**：不在主线程直接调用可能长时间挂起的 `socket.getaddrinfo`；在独立 daemon 线程中执行解析，主线程 `join(timeout=max(0.01, remaining))`；若超时或解析后 `remaining <= 0`，立即放弃该结果、不建连，抛 `LLMTransportError(error_code=deadline_exceeded)`；被放弃的 daemon DNS 线程即使稍后返回其结果也不得再被使用（不阻塞进程退出）。解析成功后立即重新计算 remaining，已过期则不再 socket 连接。
+  4. **DNS 解析不阻塞主流程 deadline**：不在主线程直接调用可能长时间挂起的 `socket.getaddrinfo`；在独立 daemon 线程中执行解析，主线程 `join(timeout=max(0.0, remaining))`（绝不等待超过真实 remaining，remaining<0.01s 时也不人为延长到 10ms）；`join` 返回后立即重新检查 deadline；若解析线程未完成或 `remaining <= 0`，立即放弃该结果、不建连，抛 `LLMTransportError(error_code=deadline_exceeded)`；已过期的 DNS 结果一律丢弃，不得建连；被放弃的 daemon DNS 线程即使稍后返回结果也不得再被使用（不阻塞进程退出）。解析成功后立即重新计算 remaining，已过期则不再 socket 连接。
   5. **TLS 非阻塞握手/重协商**：使用 `SSLContext.wrap_socket(..., do_handshake_on_connect=False)`；在非阻塞循环中调用 `do_handshake()`，捕获 `SSLWantReadError` 注册 `EVENT_READ`、捕获 `SSLWantWriteError` 注册 `EVENT_WRITE` 到 selector；`recv`/`send` 期间若 TLS 触发 `SSLWantReadError`/`SSLWantWriteError`（含重协商），同样按异常方向切换 selector 事件并继续循环；严禁无 remaining 校验地自旋或方向错配导致死等。每轮循环都重新检查 remaining，`remaining <= 0` 立即关闭 socket/selector 并抛 deadline_exceeded。所有路径（deadline、1MB、TLS 错误、解析错误、正常结束）在 `finally` 中关闭 socket/SSL/response/selector；不依赖 `settimeout` 动态修改（若实现中仍调用 `settimeout`，其失败按无法保证 deadline 处理，立即关闭并抛 deadline_exceeded，不得静默继续）。
   6. **无进展超时与总墙钟解耦**：单独维护 `last_progress_monotonic`，仅在连接完成、字节成功发出或有效字节读入时刷新；任何连续 `timeout_seconds` 毫秒级等待无进展按传输超时处理（`LLMTransportError`），但总耗时无论如何不得超过 `total_timeout_seconds` deadline；二者分别判定，不能用进展刷新总 deadline。
   7. **chunked 增量解码与 1MB 累计时机**：分别维护 `raw_bytes_read` 与 `decoded_bytes_read`；每解码出一个 chunk 的字节就立即累计 `decoded_bytes_read` 并检查是否 >1MB，**不等整块/整包拼完再判**；同时校验 chunk-size 行长度上限（如 64 字节）、十六进制 size 合法性、严格 CRLF 帧边界、chunk 终止 `0\r\n\r\n`；畸形 chunk（非法 size、超长 size 行、缺 CRLF、提前 EOF）立即关闭连接并抛 `LLMResponseFormatError`；`decoded_bytes_read > 1MB` 时优先抛 `LLMResponseFormatError(error_code=response_too_large)` 并关闭连接，不得被随后的 deadline 检查覆盖为 `deadline_exceeded`；1MB 分类优先于 deadline（若超限时 deadline 仍充足）。
@@ -124,13 +124,13 @@ class GenerationContext:
 
 - `ReadingEngine.__init__(..., llm)` 保持不变：传入实现 `.generate(prompt, attempt)` 的对象即可；FakeLLM 与真实 Provider 可互换。
 - `generate_story(scene_id, story_id=None, pending_store=None)` 保持 D2-2/D2-3 流程：
-  1. 生成开始时创建本次唯一 `GenerationContext`（deadline + 请求预算计数器，见 2.3 节），贯穿后续全部轮次；
-  2. 读取 `max_attempts` 并经 `_effective_max_attempts()` 强制为 1–3（排除 bool，D2-2 冻结）；
-  3. 最多 3 轮内容生成（初稿 + 最多 2 次重写）；每轮调用 `llm.generate(prompt, attempt)`，不每轮新建上下文、不重置 deadline/预算；
-  4. 解析 Schema + 完整校验；全部通过才按 `story_id#v{n}` 不可覆盖发布；
-  5. 校验失败时用 `build_rewrite_prompt` 带超纲词/语法/超纲题证据构造重写 prompt，整篇重新检查；
-  6. 3 轮仍失败：写 `failed_attempts.jsonl`（带 `failure_id`，经 `reading_pending.append_failed_attempt`）；若传入 `pending_store`，通过 `collect_from_failed_record()` 收集程序发现的超纲词；不写故事库；
-  7. 成功路径不写 pending、不写失败日志。
+  1. 先读取 `max_attempts` 并经 `_effective_max_attempts()` 强制为 1–3（排除 bool，D2-2 冻结）；
+2. 再创建本次唯一 `GenerationContext`（deadline + 请求预算计数器，按已校验的 `max_attempts` 计算 `max_http_requests`，见 2.3 节），确保在任何模型请求发生前完成上下文创建；贯穿后续全部轮次；
+3. 最多 3 轮内容生成（初稿 + 最多 2 次重写）；每轮调用 `llm.generate(prompt, attempt)`，不每轮新建上下文、不重置 deadline/预算；
+4. 解析 Schema + 完整校验；全部通过才按 `story_id#v{n}` 不可覆盖发布；
+5. 校验失败时用 `build_rewrite_prompt` 带超纲词/语法/超纲题证据构造重写 prompt，整篇重新检查；
+6. 3 轮仍失败：写 `failed_attempts.jsonl`（带 `failure_id`，经 `reading_pending.append_failed_attempt`）；若传入 `pending_store`，通过 `collect_from_failed_record()` 收集程序发现的超纲词；不写故事库；
+7. 成功路径不写 pending、不写失败日志；`generate_story()` 结束无论成功/异常在 `finally` 销毁本次上下文。
 - **Provider 异常接入**：`LLMProviderError` 分两类：
   - `LLMTransportError`（超时、网络失败、限流/5xx 在 transport 重试耗尽后）：不伪造模型输出，不进入内容重写；立即终止本次生成，记录可读失败日志（`type=failed_generation`，`failure_id`，`attempts` 含已发生的轮次及一条 `llm_transport` 错误摘要），不发布故事；若传了 `pending_store`，只收集前面轮次程序已产生的有效超纲词证据，不凭空造词；
   - 无效 JSON / Schema 错误 / 内容超纲属于内容错误，继续按 D2-2 最多 3 轮内容重写处理，不因真实模型输出格式差而放宽。
@@ -306,3 +306,12 @@ Gemini 对 SHA `1c05390534273bb2c9a10af95fbd48aaa02dd89d` 的专项复核：有�
 2. **chunked 增量边界与 1MB 累计时机**：独立 `raw_bytes_read`/`decoded_bytes_read`，每解码出 chunk 字节立即累计并检查 >1MB，不等整包拼完；校验 chunk-size 行长度上限、十六进制合法性、CRLF 帧边界、终止块、提前 EOF；畸形流抛 `LLMResponseFormatError`；超 1MB 优先抛 `response_too_large` 并关闭连接，不被随后 deadline 覆盖。
 
 非阻断建议也纳入：`last_progress_monotonic` 与 `deadline_monotonic` 双线判定（无进展 `timeout_seconds` 与总 deadline 解耦）；15b 断言实际耗时 <= total_timeout_seconds + 0.5s 调度容差；新增 15c 覆盖 DNS 挂起、TLS 握手 WantRead/WantWrite、畸形 chunked、慢速 chunked 超 1MB。提交新固定 SHA 后交 GPT 确认 D2-4 设计正式冻结。
+
+## 18. GPT 第三轮复审的两处一致性修正（2026-12-24）
+
+GPT 对 SHA `610a69536b4cd54d79247c3ba0c7e281847c77a6` 复审：慢速流严格墙钟方案通过，仅剩两处执行顺序/时间一致性修正，已改：
+
+1. **GenerationContext 创建顺序**：第 5 节已改为第 1 步先读取并通过 `_effective_max_attempts()` 校验 `max_attempts`；第 2 步再创建本次唯一 `GenerationContext` 并按实际 `max_attempts` 计算 `max_http_requests`；第 3 步才进入初稿生成；上下文贯穿全部内容轮次与传输重试，结束 `finally` 销毁，且保证在任何模型请求前创建。第 2.3 节同步写明该创建顺序。
+2. **DNS join 不延长 deadline**：第 2.3 节 `join(timeout=max(0.01, remaining))` 已改为 `join(timeout=max(0.0, remaining))`（不等待超过真实 remaining，剩余不足 10ms 也不人为延长），join 返回后立即重查 deadline；未完成或已过期一律丢弃结果、不建连并抛 `deadline_exceeded`。
+
+范围：仅修改 `D2-4_DESIGN.md`，未写实现代码，其他设计不变。
