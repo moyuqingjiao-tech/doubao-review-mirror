@@ -475,17 +475,34 @@ await section("D07", async () => {
   assert.doesNotMatch(htmlValue, /data-parent-confirm/);
   assert.equal(calls.filter((c) => c.method === "POST").length, 0, "取消不得发请求");
 
-  await input({ parentNote: ITEM_WORD }, "家长确认过", ["[data-parent-note]"]);
+  // 备注在二次确认期间仍可编辑：提交必须用最新草稿，而不是打开确认时的旧值
+  await input({ parentNote: ITEM_WORD }, "旧备注", ["[data-parent-note]"]);
   await click({ action: "parent-review", itemId: ITEM_WORD, decision: "approved" });
+  assert.match(htmlValue, /data-parent-confirm/);
+  await input({ parentNote: ITEM_WORD }, "家长确认过", ["[data-parent-note]"]);
   await click({ action: "parent-confirm-review" });
   const post = calls.find((c) => c.method === "POST");
   assert.ok(post, "确认后应发 review POST");
   assert.equal(post.url, `/api/reading/imports/${IMPORT_ID}/items/${encodeURIComponent(ITEM_WORD)}/review`);
   const body = JSON.parse(post.body);
   assert.equal(body.decision, "approved");
-  assert.equal(body.note, "家长确认过");
+  assert.equal(body.note, "家长确认过", "必须提交二次确认期间修改后的最新备注，而不是打开确认时的旧值");
   assert.match(itemCard(ITEM_WORD), /data-status="approved"/);
   assert.match(itemCard(ITEM_WORD), /已通过/);
+
+  // 家长主动清空备注：不得回退到打开确认时的旧值
+  calls.length = 0;
+  await input({ parentNote: ITEM_SPLIT }, "临时备注", ["[data-parent-note]"]);
+  await click({ action: "parent-review", itemId: ITEM_SPLIT, decision: "approved" });
+  assert.match(htmlValue, /data-parent-confirm/);
+  await input({ parentNote: ITEM_SPLIT }, "", ["[data-parent-note]"]);
+  await click({ action: "parent-confirm-review" });
+  const post2 = calls.find((c) => c.method === "POST");
+  assert.ok(post2, "清空备注后确认应发 review POST");
+  assert.equal(post2.url, `/api/reading/imports/${IMPORT_ID}/items/${encodeURIComponent(ITEM_SPLIT)}/review`);
+  const body2 = JSON.parse(post2.body);
+  assert.equal(body2.decision, "approved");
+  assert.equal(Object.prototype.hasOwnProperty.call(body2, "note"), false, "清空备注后不得提交旧备注");
 
   const approvedCard = itemCard(ITEM_PAGE);
   assert.match(approvedCard, /disabled/);

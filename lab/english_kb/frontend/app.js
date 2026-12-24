@@ -1539,7 +1539,8 @@ async function parentConfirmReview() {
   p.reviewNotice = "";
   renderParent();
   const body = { decision: c.decision };
-  const note = String(c.note || "").trim();
+  // 二次确认期间备注仍可编辑：提交时以最新草稿为准，家长主动清空则不带 note
+  const note = String(p.noteDrafts[c.itemId] ?? c.note ?? "").trim();
   if (note) body.note = note;
   const path = `/imports/${encodeURIComponent(p.importId)}/items/${encodeURIComponent(c.itemId)}/review`;
   try {

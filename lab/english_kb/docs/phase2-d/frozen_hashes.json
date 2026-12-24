@@ -7,7 +7,7 @@
   "modified_files": {
     "frontend/app.js": {
       "baseline": "fe252786365a752584640088591e85bdf80a48c62796db8fd0920eab38bdb75f",
-      "current": "86474b3848fc50dfc1fb22c8d1b9961c269bb5c60248e84f65da0107a0db36bf"
+      "current": "1eb8cb5a65ed6d2c890a2f89454fe7f541fc4a5274d39e68ab8daffcce322fc1"
     },
     "frontend/styles.css": {
       "baseline": "d2c79515296a6b8f0681d13fbac30baa1bce8541777e7a12c9549a599ef0cb7f",
@@ -16,7 +16,7 @@
   },
   "new_files": {
     "acceptance_d2_6_d.py": {
-      "current": "b7f786d390fadc841ea99bdf43a11a0e0db4d82edc552829daaad8ed77157a84"
+      "current": "a433ee6d9935bd0e6b5baa4f893380d7a1fc3076f26046be1ed63c1499e6fdba"
     }
   },
   "unchanged_files": {
