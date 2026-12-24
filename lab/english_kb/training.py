@@ -534,13 +534,17 @@ class WordTrainer:
         if aid in ns["attempts"]:
             rec = dict(ns["attempts"][aid])
             if not rec.get("logged", True):
+                # 同一 attempt_id 重试：日志可能已写成功、只是最后一次 progress 写入失败。
+                # 必须按 attempt_id 检查日志是否已有，不能盲目再追加（否则重复日志）。
                 try:
-                    self._append_log(rec)
+                    existing_ids = self._existing_log_ids()
+                    if aid not in existing_ids:
+                        self._append_log(rec)
                     ns["attempts"][aid]["logged"] = True
                     rec["logged"] = True
                     self.save_progress(data)
                 except OSError:
-                    pass
+                    pass  # 仍保持 logged=False，留给下次重试或重启恢复
             rec["duplicate"] = True
             return rec
 

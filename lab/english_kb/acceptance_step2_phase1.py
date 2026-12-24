@@ -551,6 +551,58 @@ def rt6():
         return "四选项全部来自合格训练词库（无释义 confirmed 词 banana 被排除）；不足3个干扰项时不出题"
 
 
+# ============================ GPT 复审追加 R-T7 ============================
+def rt7():
+    """日志已写成功、最后一次 progress 写入失败 → 同进程同 attempt_id 重试，日志不能重复。"""
+    with tempfile.TemporaryDirectory() as d:
+        words = [("apple", "苹果", "noun", True)]
+        kb = _mk_kb(words)
+        t = _trainer(kb, d, words)
+        now = "2026-12-24T09:00:00+08:00"
+        q = t.build_question("apple", "zh_to_en", now=now)
+        import training as tr
+        orig_replace = tr.os.replace
+        calls = {"n": 0}
+
+        def fail_second(src, dst):
+            calls["n"] += 1
+            if calls["n"] == 2:  # 第一次 save_progress 成功；日志写成功后的最后一次 save_progress 失败
+                raise OSError("模拟最后一次 progress 写入失败")
+            return orig_replace(src, dst)
+
+        tr.os.replace = fail_second
+        try:
+            try:
+                t.answer(q, "apple", attempt_id="rt7-dup", now=now)
+                raise AssertionError("第二次 progress 写入失败未抛出")
+            except OSError:
+                pass
+        finally:
+            tr.os.replace = orig_replace
+        logf = Path(d) / "log_default.jsonl"
+        lines = [json.loads(x) for x in logf.read_text(encoding="utf-8").splitlines()]
+        assert len(lines) == 1 and lines[0]["attempt_id"] == "rt7-dup", lines
+        prog = json.loads((Path(d) / "progress_default.json").read_text(encoding="utf-8"))
+        assert prog["children"]["default"]["attempts"]["rt7-dup"]["logged"] is False
+
+        # 同进程、同一 attempt_id 重试：返回 duplicate；日志已有该条，不得再追加
+        r2 = t.answer(q, "apple", attempt_id="rt7-dup", now=now)
+        assert r2["duplicate"] is True
+        lines2 = [json.loads(x) for x in logf.read_text(encoding="utf-8").splitlines()]
+        assert len(lines2) == 1, lines2
+        prog2 = json.loads((Path(d) / "progress_default.json").read_text(encoding="utf-8"))
+        assert prog2["children"]["default"]["attempts"]["rt7-dup"]["logged"] is True
+        assert len(prog2["children"]["default"]["attempts"]) == 1
+        st = t.get_word_state("apple")
+        assert st["total_attempts"] == 1 and st["consecutive_correct"] == 1
+        # 再重启重试一次，仍只有一条
+        t2 = _trainer(kb, d, words)
+        r3 = t2.answer(q, "apple", attempt_id="rt7-dup", now=now)
+        assert r3["duplicate"] is True
+        assert len(logf.read_text(encoding="utf-8").splitlines()) == 1
+        return "日志成功+末次progress失败→同进程同attempt_id重试：日志仍1条、progress标记已落盘、只计分1次"
+
+
 def main():
     tests = [
         ("GPT-1 知识边界隔离", gpt1), ("GPT-2 四种题型与判分", gpt2),
@@ -565,6 +617,7 @@ def main():
         ("R-T4 篡改答案无效·服务端可信判分", rt4),
         ("R-T5 完整会话每条记录均带正确 session_id", rt5),
         ("R-T6 听音干扰项只取合格训练词库", rt6),
+        ("R-T7 日志成功+末次progress失败同进程重试不重复日志", rt7),
     ]
     for name, fn in tests:
         _record(name, fn)
