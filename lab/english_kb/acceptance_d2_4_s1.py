@@ -125,6 +125,8 @@ def test_04_ranges_and_bool_exclusion():
     expect_config_error(base_config(temperature=-0.1), "temperature")
     expect_config_error(base_config(temperature=2.1), "temperature")
     expect_config_error(base_config(temperature=float("nan")), "temperature")
+    expect_config_error(base_config(temperature=10 ** 400), "temperature")
+    expect_config_error(base_config(total_timeout_seconds=10 ** 400), "total_timeout_seconds")
     expect_config_error(base_config(max_output_tokens=True), "max_output_tokens")
     expect_config_error(base_config(max_output_tokens=63), "max_output_tokens")
     expect_config_error(base_config(max_output_tokens=4001), "max_output_tokens")
@@ -285,6 +287,7 @@ def test_13_create_context_validation_and_cap():
     expect_ctx_error(True, 1, 0)
     expect_ctx_error(9, 1, 0)
     expect_ctx_error(301, 1, 0)
+    expect_ctx_error(10 ** 400, 1, 0)
     ctx = create_generation_context(10, 3, 2, now=0.0)
     assert ctx.max_http_requests == 9
     assert create_generation_context(10, 1, 0, now=0.0).max_http_requests == 1
