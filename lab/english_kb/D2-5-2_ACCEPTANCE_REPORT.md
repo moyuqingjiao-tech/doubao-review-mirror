@@ -10,9 +10,13 @@
 - `reading_server.py`：标准库 `ThreadingHTTPServer` 薄服务，仅绑定 `127.0.0.1`；7 个 `/api/reading/*` 路由 + 3 个静态页面；`--port`、`--data-dir`、`--mode fake|live`、`--fixture`、`--config` 参数。
 - `reading_fake_fixture.json`：独立、确定性、可重复的 FakeLLM 样例，三场景 `taoyuan_oath` / `three_visits` / `red_cliffs` 均通过现有引擎校验。
 - `frontend/index.html`、`frontend/styles.css`、`frontend/app.js`：原生 SPA“三国小书房”，含模式徽章、情节卡片、已有故事列表、阅读页、3 题答题区和即时结果页。
-- `acceptance_d2_5_2.py`：17 项专项验收脚本。
+- `acceptance_d2_5_2.py`：18 项专项验收脚本。
+- `frontend_submit_lock_test.mjs`：提交期间前端状态锁定的 Node 行为测试（3 项）。
 - `docs/d2-5-2/01_home_with_story.png`、`02_reading_page.png`、`03_result_page.png`：浏览器实际运行截图。
-- `docs/d2-5-2/acceptance_d2_5_2.log`、`acceptance_d2_4_offline.log`：本机完整输出日志（本地留存）。
+- `docs/d2-5-2/04_submit_locked.png`：提交请求挂起时选项/返回按钮禁用、按钮显示“正在提交…”的实际截图。
+- `docs/d2-5-2/05_submit_error_recovered.png`：提交失败后错误提示、答案保留且控件恢复可用的实际截图。
+- `docs/d2-5-2/06_retry_result.png`：服务恢复后重试提交成功的即时结果截图。
+- `docs/d2-5-2/acceptance_d2_5_2.log`、`acceptance_d2_4_offline.log`、`frontend_submit_lock_test.log`：本机完整输出日志（本地留存）。
 
 ## 实现要点与 GPT R1–R6 对应
 
@@ -34,10 +38,23 @@
 
 ## 本机实跑结果
 
+### GPT 复审修复（同一轮内）
+
+GPT 对固定提交 `7f19eaf95fc5659f862d6ad07900a8eedb901c11` 的复审裁定“暂不通过”，唯一阻断项：提交期间前端未锁定答题状态，选项仍可修改并重置 `attemptId`，且提交中可离开页面。
+
+修复（仅 `frontend/app.js`）：
+- 提交期间所有 radio 增加 `disabled`；
+- `onAnswerSelected()` 开头增加 `if (state.submitting || !state.story) return;`；
+- 提交期间“← 返回小书房”按钮禁用，页面点击分发与品牌首页入口均在 `state.submitting` 时直接返回。
+
+专项验证：
+- `frontend_submit_lock_test.mjs` 在 Node vm 中加载真实 `frontend/app.js`，验证 3 组行为：提交中 6 个选项与返回按钮均 disabled、`onAnswerSelected()` 调用不改变答案与 `attemptId`、品牌首页入口不离开阅读页；提交成功后正常显示结果；提交失败后恢复控件并显示错误。
+- 浏览器实际验证：提交请求挂起时界面锁定（`04_submit_locked.png`）；断开本地服务后提交显示错误并恢复选项/提交按钮（`05_submit_error_recovered.png`）；重启服务后重试提交成功显示 3/3（`06_retry_result.png`）。
+
 ### D2-5-2 专项验收
 
 命令：`python acceptance_d2_5_2.py`
-结果：`D2-5-2 RESULT: 17/17 PASSED`（退出码 0）
+结果：`D2-5-2 RESULT: 18/18 PASSED`（退出码 0）
 
 | # | 用例 | 结果 |
 | --- | --- | --- |
@@ -57,7 +74,10 @@
 | 14 | Fake 坏 fixture 生成失败 422 generation_rejected，无半成品/无答案泄露 | PASS |
 | 15 | 失败分类状态映射（502/422/503） | PASS |
 | 16 | 损坏 reading_stories.json 拒绝读写且不覆盖原文件 | PASS |
-| 17 | 冻结文件与阶段 1 文件 SHA256 前后一致 | PASS |
+| 17 | 前端提交锁：选项/返回按钮 disabled、答案与 attemptId 不被改动、失败恢复（Node 行为测试） | PASS |
+| 18 | 冻结文件与阶段 1 文件 SHA256 前后一致 | PASS |
+
+Node 独立输出：`FRONTEND SUBMIT LOCK: 3/3 PASSED`。
 
 ### D2-4 全量离线回归
 

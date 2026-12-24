@@ -5,6 +5,7 @@ import hashlib
 import http.client
 import json
 import socket
+import subprocess
 import tempfile
 import threading
 import urllib.error
@@ -431,12 +432,30 @@ def main():
                 _stop(srv)
     check("16_corrupt_story_json_rejected_without_overwrite", t16_corrupt_story_file_refused_without_overwrite)
 
-    def t17_frozen_and_stage1_unchanged():
+    def t17_frontend_submit_lock_behavior():
+        js_text = (HERE / "frontend" / "app.js").read_text(encoding="utf-8")
+        assert 'if (state.submitting || !state.story) return;' in js_text
+        assert '${state.submitting ? "disabled" : ""}' in js_text
+        assert 'if (state.submitting) return;' in js_text
+        p = subprocess.run(
+            ["node", "frontend_submit_lock_test.mjs"],
+            cwd=str(HERE),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+        assert p.returncode == 0, (p.stdout or "") + "\n" + (p.stderr or "")
+        assert "FRONTEND SUBMIT LOCK: 3/3 PASSED" in (p.stdout or "")
+    check("17_frontend_submit_lock_disabled_and_guard", t17_frontend_submit_lock_behavior)
+
+    def t18_frozen_and_stage1_unchanged():
         after = {rel: _hash_file(HERE / rel) for rel in FROZEN_FILES if (HERE / rel).exists()}
         assert before == after
-    check("17_frozen_files_and_stage1_hashes_unchanged", t17_frozen_and_stage1_unchanged)
+    check("18_frozen_files_and_stage1_hashes_unchanged", t18_frozen_and_stage1_unchanged)
 
-    print(f"\nD2-5-2 RESULT: {len(results)}/17 PASSED")
+    print(f"\nD2-5-2 RESULT: {len(results)}/18 PASSED")
 
 
 if __name__ == "__main__":

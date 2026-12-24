@@ -202,7 +202,7 @@ function renderRead() {
       <label class="option-item ${selected === opt ? "selected" : ""}">
         <input type="radio" name="${escapeHtml(q.question_id)}" value="${escapeHtml(opt)}"
           data-action="select-answer" data-question-id="${escapeHtml(q.question_id)}"
-          ${selected === opt ? "checked" : ""}>
+          ${selected === opt ? "checked" : ""} ${state.submitting ? "disabled" : ""}>
         <span>${escapeHtml(opt)}</span>
       </label>`).join("");
     return `
@@ -214,7 +214,7 @@ function renderRead() {
 
   app.innerHTML = `
     <section class="read-header card">
-      <button class="back-link" type="button" data-action="home">← 返回小书房</button>
+      <button class="back-link" type="button" data-action="home" ${state.submitting ? "disabled" : ""}>← 返回小书房</button>
       <h2>${escapeHtml(story.title)} <span class="read-meta">第 ${escapeHtml(story.version)} 版</span></h2>
       <div class="read-meta"><span>${escapeHtml(story.word_count)} 词</span><span>3 道理解题</span></div>
     </section>
@@ -245,6 +245,7 @@ function renderRead() {
 }
 
 function onAnswerSelected(questionId, value) {
+  if (state.submitting || !state.story) return;
   state.answers[questionId] = value;
   state.attemptId = newAttemptId();
   state.submitError = "";
@@ -319,6 +320,7 @@ function renderResult() {
 }
 
 app.addEventListener("click", (event) => {
+  if (state.submitting) return;
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
@@ -345,6 +347,7 @@ app.addEventListener("change", (event) => {
 });
 
 brandHome.addEventListener("click", () => {
+  if (state.submitting) return;
   state.error = "";
   state.story = null;
   state.result = null;
