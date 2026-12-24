@@ -13,7 +13,7 @@ lab/english_kb/D2-5-2_ACCEPTANCE_REPORT.md	127	9077	# D2-5-2 验收报告：本�
 lab/english_kb/D2-5-3_ACCEPTANCE_REPORT.md	155	9886	# D2-5-3 验收报告：答题记录持久化、历史列表与结果重开
 lab/english_kb/D2-5-4_ACCEPTANCE_REPORT.md	90	8931	# D2-5-4 集成验收报告：阅读 MVP 整体验收与冻结候选
 lab/english_kb/PHASE2_B1_DESIGN.md	184	12850	# 第二阶段 B1 设计稿：阅读查词与句子讲解（本地优先 + LLM 兜底）
-lab/english_kb/PHASE2_F_DESIGN.md	232	29656	# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v5
+lab/english_kb/PHASE2_F_DESIGN.md	241	31316	# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v6
 lab/english_kb/PHASE2_G_DESIGN.md	159	11324	# 第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星）设计稿 v2
 lab/english_kb/README.md	123	7926	# 第一步：知识底座（English KB MVP）
 lab/english_kb/acceptance_d2_1.py	336	14922	"""阶段2·阶段2 D2-1 实跑验收：白名单、属格处理、数据骨架与阶段1隔离。"""
