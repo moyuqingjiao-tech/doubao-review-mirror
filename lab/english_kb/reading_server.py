@@ -25,6 +25,7 @@ import kb
 import reading
 import reading_engine as eng
 import reading_explain
+import reading_import
 import reading_llm
 import reading_pending
 import reading_profile
@@ -74,6 +75,13 @@ ERROR_MESSAGES = {
     "explain_cache_corrupt": "讲解缓存文件已损坏，请联系家长处理。",
     "profile_corrupt": "个性化设置文件已损坏，请联系家长处理。",
     "profile_write_failed": "个性化设置暂时无法保存，请稍后再试。",
+    "import_not_found": "没有找到这份导入资料，请重新导入。",
+    "item_not_found": "没有找到这一条草稿，请刷新后重试。",
+    "import_corrupt": "导入资料文件已损坏，请联系家长处理。",
+    "import_write_failed": "导入资料暂时无法保存，请稍后再试。",
+    "import_too_large": "导入内容过大，请分批导入。",
+    "unsupported_format": "只支持纯文本或 CSV 资料。",
+    "import_state_conflict": "这条草稿已经审核过，不能再改判。",
     "not_found": "没有找到这个接口。",
     "internal_error": "服务暂时出错，本次没有生成故事。",
 }
@@ -367,6 +375,7 @@ class ReadingHTTPServer(ThreadingHTTPServer):
         self.answer_lock = threading.RLock()
         self.record_store = reading_records.ReadingRecordStore(self.data_dir / "reading_progress.json")
         self.profile_store = reading_profile.ProfileStore(self.data_dir / "reading_profile.json")
+        self.import_store = reading_import.ImportStore(self.data_dir / "reading_imports.json")
         super().__init__(address, handler)
 
 
@@ -434,13 +443,14 @@ class ReadingHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             if path.startswith("/api/reading"):
+                self._response_status = 200
                 if method == "GET":
                     payload = self._handle_api_get(path, parsed.query)
                 elif method == "POST":
-                    payload = self._handle_api_post(path)
+                    payload = self._handle_api_post(path, parsed.query)
                 else:
                     raise ApiError(405, "invalid_request")
-                self._send_json(200, payload)
+                self._send_json(getattr(self, "_response_status", 200), payload)
             else:
                 if method != "GET":
                     raise ApiError(405, "invalid_request")
@@ -482,6 +492,13 @@ class ReadingHandler(BaseHTTPRequestHandler):
             return self._handle_profile_get(query)
         if path == "/api/reading/report":
             return self._handle_report_get(query)
+        if path == "/api/reading/imports":
+            return self._handle_imports_list(query)
+        if path.startswith("/api/reading/imports/"):
+            raw_iid = path[len("/api/reading/imports/"):]
+            if not raw_iid or "/" in raw_iid or "\\" in raw_iid:
+                raise ApiError(400, "invalid_request")
+            return self._handle_import_get(unquote(raw_iid), query)
         if path.startswith("/api/reading/attempts/"):
             raw_aid = path[len("/api/reading/attempts/"):]
             if not raw_aid or "/" in raw_aid or "\\" in raw_aid:
@@ -527,7 +544,7 @@ class ReadingHandler(BaseHTTPRequestHandler):
             return {"ok": True, "story": public_story(story)}
         raise ApiError(404, "not_found")
 
-    def _handle_api_post(self, path: str) -> dict:
+    def _handle_api_post(self, path: str, query: str = "") -> dict:
         if path == "/api/reading/generate":
             return self._handle_generate()
         if path == "/api/reading/answers":
@@ -538,6 +555,18 @@ class ReadingHandler(BaseHTTPRequestHandler):
             return self._handle_explain_sentence()
         if path == "/api/reading/profile":
             return self._handle_profile_post()
+        if path == "/api/reading/imports":
+            return self._handle_import_create()
+        if path.startswith("/api/reading/imports/"):
+            rest = path[len("/api/reading/imports/"):]
+            if "\\" in rest:
+                raise ApiError(400, "invalid_request")
+            parts = rest.split("/")
+            if len(parts) == 2 and parts[1] == "export" and parts[0]:
+                return self._handle_import_export(unquote(parts[0]), query)
+            if len(parts) == 4 and parts[1] == "items" and parts[3] == "review" and parts[0] and parts[2]:
+                return self._handle_import_review(unquote(parts[0]), unquote(parts[2]), query)
+            raise ApiError(404, "not_found")
         raise ApiError(404, "not_found")
 
     # -- 第二阶段 F：学习报告（纯读派生，只新增一个 GET 分支） --------------
@@ -559,6 +588,104 @@ class ReadingHandler(BaseHTTPRequestHandler):
         except reading_profile.ProfileError as err:
             raise ApiError(err.status, err.code, err.message_zh)
         return {"ok": True, "mode": self.server.mode, **report}
+
+    # -- 第二阶段 A1：家长资料导入（只新增导入相关路由） --------------------
+
+    def _map_import_error(self, err: reading_import.ReadingImportError) -> ApiError:
+        return ApiError(err.status, err.code)
+
+    def _import_child_id(self, query: str, body: dict | None = None) -> str:
+        child_id = _parse_child_id(query)
+        if isinstance(body, dict) and "child_id" in body and body.get("child_id") != child_id:
+            raise ApiError(400, "invalid_request")
+        return child_id
+
+    def _handle_imports_list(self, query: str) -> dict:
+        child_id = _parse_child_id(query)
+        try:
+            imports = self.server.import_store.list_imports(child_id)
+        except reading_import.ReadingImportError as err:
+            raise self._map_import_error(err) from None
+        return {"ok": True, "mode": self.server.mode, "child_id": child_id, "imports": imports}
+
+    def _handle_import_get(self, import_id: str, query: str) -> dict:
+        child_id = _parse_child_id(query)
+        try:
+            record = self.server.import_store.get_import(child_id, import_id)
+        except reading_import.ReadingImportError as err:
+            raise self._map_import_error(err) from None
+        if record is None:
+            raise ApiError(404, "import_not_found")
+        return {"ok": True, "mode": self.server.mode, "child_id": child_id, "import": record}
+
+    def _handle_import_create(self) -> dict:
+        body = self._read_json_body()
+        child_id = body.get("child_id", reading_records.DEFAULT_CHILD_ID)
+        try:
+            record, created = self.server.import_store.create_import(
+                child_id,
+                body.get("filename"),
+                body.get("content"),
+                body.get("format"),
+            )
+        except reading_import.ReadingImportError as err:
+            raise self._map_import_error(err) from None
+        self._response_status = 201 if created else 200
+        return {
+            "ok": True,
+            "mode": self.server.mode,
+            "child_id": record["child_id"],
+            "import_id": record["import_id"],
+            "created": created,
+            "stats": record["stats"],
+            "item_count": len(record["items"]),
+        }
+
+    def _handle_import_review(self, import_id: str, item_id: str, query: str) -> dict:
+        body = self._read_json_body()
+        child_id = self._import_child_id(query, body)
+        try:
+            item = self.server.import_store.review_item(
+                child_id,
+                import_id,
+                item_id,
+                body.get("decision"),
+                body.get("note"),
+            )
+        except reading_import.ReadingImportError as err:
+            raise self._map_import_error(err) from None
+        return {
+            "ok": True,
+            "mode": self.server.mode,
+            "child_id": child_id,
+            "import_id": import_id,
+            "item_id": item_id,
+            "status": item["status"],
+            "reviewed_at": item["reviewed_at"],
+        }
+
+    def _handle_import_export(self, import_id: str, query: str) -> dict:
+        body = self._read_json_body()
+        child_id = self._import_child_id(query, body)
+        try:
+            record = self.server.import_store.get_import(child_id, import_id)
+        except reading_import.ReadingImportError as err:
+            raise self._map_import_error(err) from None
+        if record is None:
+            raise ApiError(404, "import_not_found")
+        try:
+            result = self.server.import_store.export_candidates(child_id)
+        except reading_import.ReadingImportError as err:
+            raise self._map_import_error(err) from None
+        return {
+            "ok": True,
+            "mode": self.server.mode,
+            "child_id": child_id,
+            "import_id": import_id,
+            "export_path": result["export_path"],
+            "entry_count": result["entry_count"],
+            "export_hash": result["export_hash"],
+        }
 
     # -- 第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星，只新增分支） ----
 
