@@ -7,6 +7,7 @@ const brandHome = document.getElementById("brandHome");
 
 const state = {
   mode: null,
+  view: "home",
   scenes: [],
   stories: [],
   loading: false,
@@ -44,6 +45,13 @@ const state = {
     saving: false,
     error: "",
     countedAttemptId: null,
+  },
+  report: {
+    loaded: false,
+    loading: false,
+    days: null,
+    data: null,
+    error: "",
   },
 };
 
@@ -551,6 +559,9 @@ function renderHome() {
   app.innerHTML = `
     ${state.error ? `<div class="error-banner" role="alert">${escapeHtml(state.error)}</div>` : ""}
     ${renderProfileCard()}
+    <div class="report-entry">
+      <button class="secondary-btn" type="button" data-action="open-report">家长报告</button>
+    </div>
     <section class="hero card">
       <div>
         <p class="eyebrow">今日阅读 · 英语故事</p>
@@ -798,6 +809,163 @@ function renderResult() {
   `;
 }
 
+// --- 第二阶段 F：学习报告（纯读派生；不新增外部资源、不新增 radio） ---
+const REPORT_WINDOWS = [
+  { days: null, label: "全部" },
+  { days: 7, label: "近 7 天" },
+  { days: 30, label: "近 30 天" },
+];
+
+function reportWindowLabel(days) {
+  if (days === null || days === undefined) return "全部时间";
+  return `近 ${days} 天`;
+}
+
+function reportPercent(value) {
+  if (value === null || value === undefined) return "—";
+  return `${Math.round(value * 100)}%`;
+}
+
+function reportTime(value) {
+  if (!value) return "—";
+  return String(value).replace("T", " ").slice(0, 16);
+}
+
+function reportText(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  return String(value);
+}
+
+function renderReportExplain(explain) {
+  if (!explain || explain.available === false) {
+    const reason = explain && explain.reason ? `（${explain.reason}）` : "";
+    return `<div class="report-explain-unavailable">讲解缓存已损坏，查词统计暂不可用${escapeHtml(reason)}</div>`;
+  }
+  const words = (explain.top_words || []).map((item) =>
+    `<span class="report-word">${escapeHtml(item.word)} × ${escapeHtml(item.count)}</span>`).join("");
+  return `
+    <div class="report-explain">
+      <div>查词 ${escapeHtml(explain.word_lookups)} 次 · 句子讲解 ${escapeHtml(explain.sentence_explains)} 次</div>
+      <div class="report-words">${words || "还没有查词记录"}</div>
+      <div class="report-note">${escapeHtml(explain.note || "")}</div>
+    </div>`;
+}
+
+function renderReport() {
+  const rep = state.report;
+  const data = rep.data;
+  const windowButtons = REPORT_WINDOWS.map((w) => {
+    const active = rep.days === w.days;
+    const daysAttr = w.days === null ? "" : String(w.days);
+    return `<button type="button" class="secondary-btn report-window-btn${active ? " active" : ""}"
+      data-action="report-window" data-days="${escapeHtml(daysAttr)}"${rep.loading ? " disabled" : ""}>${escapeHtml(w.label)}</button>`;
+  }).join("");
+
+  let body = "";
+  if (rep.error) {
+    body = `
+      <div class="report-error error-banner" role="alert">${escapeHtml(rep.error)}</div>
+      <div class="report-actions">
+        <button class="secondary-btn" type="button" data-action="report-retry">重新读取</button>
+      </div>`;
+  } else if (!data) {
+    body = `<div class="loading-card">正在整理学习报告…</div>`;
+  } else {
+    const ov = data.overview || {};
+    const notes = data.notes || {};
+    const profile = data.profile || {};
+    const daily = data.daily || [];
+    const maxAttempts = Math.max(1, ...daily.map((d) => Number(d.attempts) || 0));
+    const bars = daily.map((d) => {
+      const height = Math.max(6, Math.round(((Number(d.attempts) || 0) / maxAttempts) * 100));
+      return `
+        <div class="report-bar-wrap" title="${escapeHtml(d.date)}：${escapeHtml(d.attempts)} 次">
+          <div class="report-bar" style="height:${height}%"></div>
+          <div class="report-bar-label">${escapeHtml(String(d.date).slice(5))}</div>
+        </div>`;
+    }).join("");
+    const storyRows = (data.stories || []).map((s) => `
+      <tr>
+        <td>${escapeHtml(reportText(s.story_title || s.story_key))}</td>
+        <td>${escapeHtml(s.attempts)}</td>
+        <td>${escapeHtml(s.best_score)} / ${escapeHtml(s.total)}</td>
+        <td>${escapeHtml(s.last_score)} / ${escapeHtml(s.total)}</td>
+        <td>${escapeHtml(reportText(s.word_count))}</td>
+        <td>${escapeHtml(reportTime(s.last_submitted_at))}</td>
+      </tr>`).join("");
+    const wrongItems = (data.wrong_questions || []).map((w) => `
+      <li class="report-wrong-item">
+        <div class="report-wrong-q">${escapeHtml(w.question_text || "（题目已不在书库里）")}</div>
+        <div class="report-wrong-meta">${escapeHtml(w.story_key)} · 答错 ${escapeHtml(w.wrong_count)} 次 / 共答 ${escapeHtml(w.answered_count)} 次
+          · 最近选择 ${escapeHtml(reportText(w.last_selected_option))} · 正确答案 ${escapeHtml(reportText(w.correct_option))}</div>
+      </li>`).join("");
+    body = `
+      <section class="report-cards">
+        <div class="report-card card"><div class="report-card-label">阅读次数</div><div class="report-card-value">${escapeHtml(ov.attempts)}</div></div>
+        <div class="report-card card"><div class="report-card-label">正确率</div><div class="report-card-value">${escapeHtml(reportPercent(ov.accuracy))}</div></div>
+        <div class="report-card card"><div class="report-card-label">读过的故事</div><div class="report-card-value">${escapeHtml(ov.stories_read)}</div></div>
+        <div class="report-card card"><div class="report-card-label">阅读词数</div><div class="report-card-value">${escapeHtml(reportText(ov.words_read))}</div></div>
+        <div class="report-card card"><div class="report-card-label">⭐ 星星</div><div class="report-card-value">${escapeHtml(profile.stars)}</div></div>
+        <div class="report-card card"><div class="report-card-label">最近阅读</div><div class="report-card-value">${escapeHtml(reportTime(ov.last_submitted_at))}</div></div>
+      </section>
+      <section class="report-notes card">
+        <div>${escapeHtml(notes.undated || "")}</div>
+        <div>${escapeHtml(notes.explain || "")}</div>
+        <div>${escapeHtml(notes.stars || "")}</div>
+        <div>时间无效的记录：${escapeHtml(ov.undated_attempts)} 条（不计入上面的统计）</div>
+      </section>
+      <div class="section-title"><h3>每日阅读</h3><span>${escapeHtml(daily.length)} 天</span></div>
+      <section class="report-bars card">${bars || `<div class="empty-state">这个时间段还没有阅读记录。</div>`}</section>
+      <div class="section-title"><h3>故事明细</h3><span>${escapeHtml((data.stories || []).length)} 篇</span></div>
+      <section class="card report-table-wrap">
+        ${storyRows
+          ? `<table class="report-table">
+              <thead><tr><th>故事</th><th>次数</th><th>最好成绩</th><th>最近成绩</th><th>词数</th><th>最近阅读</th></tr></thead>
+              <tbody>${storyRows}</tbody>
+            </table>`
+          : `<div class="empty-state">这个时间段还没有阅读记录。</div>`}
+      </section>
+      <div class="section-title"><h3>错题清单</h3><span>${escapeHtml((data.wrong_questions || []).length)} 题</span></div>
+      <section class="card">
+        <ul class="report-wrong-list">${wrongItems || `<li class="empty-state">这个时间段没有错题。</li>`}</ul>
+      </section>
+      <div class="section-title"><h3>查词与讲解</h3><span>累计</span></div>
+      <section class="card">${renderReportExplain(data.explain)}</section>`;
+  }
+
+  app.innerHTML = `
+    <section class="report-view" data-report-view>
+      <div class="section-title"><h3>家长报告</h3><span>${escapeHtml(reportWindowLabel(rep.days))}</span></div>
+      <div class="report-window-bar">${windowButtons}</div>
+      ${body}
+      <div class="report-actions">
+        <button class="primary-btn" type="button" data-action="home">返回小书房</button>
+      </div>
+    </section>`;
+}
+
+async function openReport(days) {
+  state.view = "report";
+  state.report.days = days === undefined ? null : days;
+  state.report.loading = true;
+  state.report.error = "";
+  renderReport();
+  try {
+    const query = state.report.days === null ? "" : `?days=${state.report.days}`;
+    const data = await apiFetch("/report" + query);
+    state.report.data = data;
+    state.report.loaded = true;
+    state.report.error = "";
+  } catch (err) {
+    state.report.data = null;
+    state.report.loaded = false;
+    state.report.error = (err && err.message) || "报告暂时无法读取，请稍后再试。";
+  } finally {
+    state.report.loading = false;
+    if (state.view === "report") renderReport();
+  }
+}
+
 app.addEventListener("click", (event) => {
   if (state.submitting) return;
   const target = event.target.closest("[data-action]");
@@ -808,6 +976,7 @@ app.addEventListener("click", (event) => {
   else if (action === "open-attempt") openAttempt(target.dataset.attemptId);
   else if (action === "home") {
     state.error = "";
+    state.view = "home";
     state.story = null;
     state.result = null;
     state.resultStory = null;
@@ -856,6 +1025,13 @@ app.addEventListener("click", (event) => {
     const field = target.dataset.field;
     const value = target.dataset.value;
     if (field && value) saveProfile({ [field]: value });
+  } else if (action === "open-report") {
+    openReport(null);
+  } else if (action === "report-window") {
+    const raw = target.dataset.days;
+    openReport(raw === "" || raw === undefined ? null : Number(raw));
+  } else if (action === "report-retry") {
+    openReport(state.report.days);
   }
 });
 
@@ -868,6 +1044,7 @@ app.addEventListener("change", (event) => {
 brandHome.addEventListener("click", () => {
   if (state.submitting) return;
   state.error = "";
+  state.view = "home";
   state.story = null;
   state.result = null;
   state.resultStory = null;

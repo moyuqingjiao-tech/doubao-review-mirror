@@ -29,6 +29,7 @@ import reading_llm
 import reading_pending
 import reading_profile
 import reading_records
+import reading_report
 
 HERE = Path(__file__).resolve().parent
 FRONTEND_DIR = HERE / "frontend"
@@ -479,6 +480,8 @@ class ReadingHandler(BaseHTTPRequestHandler):
             return {"ok": True, "mode": self.server.mode, "child_id": child_id, "attempts": attempts}
         if path == "/api/reading/profile":
             return self._handle_profile_get(query)
+        if path == "/api/reading/report":
+            return self._handle_report_get(query)
         if path.startswith("/api/reading/attempts/"):
             raw_aid = path[len("/api/reading/attempts/"):]
             if not raw_aid or "/" in raw_aid or "\\" in raw_aid:
@@ -536,6 +539,26 @@ class ReadingHandler(BaseHTTPRequestHandler):
         if path == "/api/reading/profile":
             return self._handle_profile_post()
         raise ApiError(404, "not_found")
+
+    # -- 第二阶段 F：学习报告（纯读派生，只新增一个 GET 分支） --------------
+
+    def _handle_report_get(self, query: str) -> dict:
+        child_id = _parse_child_id(query)
+        try:
+            days = reading_report.parse_days(query)
+            report = reading_report.build_report(
+                record_store=self.server.record_store,
+                profile_store=self.server.profile_store,
+                stories_path=self.server.data_dir / "reading_stories.json",
+                explain_cache_path=self.server.data_dir / "reading_explain_cache.json",
+                child_id=child_id,
+                days=days,
+            )
+        except reading_report.ReportError as err:
+            raise ApiError(err.status, err.code, err.message_zh)
+        except reading_profile.ProfileError as err:
+            raise ApiError(err.status, err.code, err.message_zh)
+        return {"ok": True, "mode": self.server.mode, **report}
 
     # -- 第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星，只新增分支） ----
 

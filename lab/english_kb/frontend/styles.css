@@ -333,3 +333,40 @@ button:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none !importan
 .profile-choice .profile-badge-svg { width: 28px; height: 28px; }
 .companion-line { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
 .stars-line { margin-top: 6px; font-weight: 700; }
+
+/* --- 第二阶段 F：学习报告（只追加，不改既有规则） --- */
+.report-entry { display: flex; justify-content: flex-end; margin: 0 0 14px; }
+.report-view { display: block; }
+.report-window-bar { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 16px; }
+.report-window-btn.active { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(20, 125, 120, 0.25); }
+.report-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.report-card { padding: 14px 16px; }
+.report-card-label { color: var(--muted); font-size: 13px; }
+.report-card-value { font-size: 22px; font-weight: 800; margin-top: 4px; }
+.report-notes { padding: 14px 16px; margin-bottom: 14px; color: var(--muted); font-size: 13px; display: grid; gap: 4px; }
+.report-bars { padding: 16px; display: flex; align-items: flex-end; gap: 10px; min-height: 140px; overflow-x: auto; }
+.report-bar-wrap { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 110px; min-width: 26px; }
+.report-bar { width: 18px; background: var(--teal); border-radius: 6px 6px 0 0; }
+.report-bar-label { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.report-table-wrap { padding: 8px 16px 16px; overflow-x: auto; }
+.report-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.report-table th, .report-table td { border-bottom: 1px solid var(--line); padding: 8px 6px; text-align: left; }
+.report-table th { color: var(--muted); font-weight: 700; }
+.report-wrong-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.report-wrong-item { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.report-wrong-q { font-weight: 700; }
+.report-wrong-meta { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.report-explain { display: grid; gap: 6px; }
+.report-words { display: flex; flex-wrap: wrap; gap: 8px; }
+.report-word { border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px; font-size: 13px; }
+.report-note { color: var(--muted); font-size: 13px; }
+.report-explain-unavailable { color: var(--red); font-weight: 700; }
+.report-error { margin-bottom: 14px; }
+.report-actions { display: flex; gap: 10px; margin-top: 16px; }
+
+@media print {
+  button, .report-entry, .report-window-bar, .report-actions, .mode-badge, .site-footer { display: none !important; }
+  html, body { background: #ffffff !important; color: #000000 !important; }
+  .card { box-shadow: none !important; border: 1px solid #999999 !important; background: #ffffff !important; color: #000000 !important; }
+  .report-table tr, .report-card, .report-wrong-item { break-inside: avoid; }
+}
