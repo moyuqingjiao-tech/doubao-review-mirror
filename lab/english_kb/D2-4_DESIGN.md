@@ -57,14 +57,15 @@ class GenerationContext:
 ```
 
 - **创建时机与归属**：每次 `ReadingEngine.generate_story()` 开始时创建且仅创建一个 `GenerationContext`，按本次实际 `max_attempts`（1–3）与配置 `max_transport_retries` 计算 `max_http_requests = max_attempts * (1 + max_transport_retries)`，硬上限 9；`generate_story()` 结束（无论成功/异常）在 `finally` 中销毁，不跨调用复用。
-- **传递方式**：使用标准库 `contextvars.ContextVar`（或在 `reading_engine.py` 最小接线中显式传入）；`OpenAICompatibleProvider` 在每次请求时读取当前上下文，不自己创建/重置上下文。`FakeLLM(responses)` 签名和行为完全不变，不读取该上下文，D2-2 测试无需修改。若 Provider 在 `generate_story()` 之外被直接调用（仅单元测试），Provider 为这次直接调用创建一次性本地上下文（预算 `1 + max_transport_retries`），不会污染或共享其他任务。
+- **传递方式**：使用标准库 `contextvars.ContextVar`（或在 `reading_engine.py` 最小接线中显式传入）；`OpenAICompatibleProvider` 在每次请求时读取当前上下文，不自己创建/重置上下文。`FakeLLM(responses)` 签名和行为完全不变，不读取该上下文，D2-2 测试无需修改。若 Provider 在 `generate_story()` 之外被直接调用（仅单元测试），Provider 使用显式可选参数 `context=None` 接收上下文，或在该调用内用局部 `with generation_context(...)` 作用域创建一次性上下文（预算 `1 + max_transport_retries`）；不得裸改/覆盖全局或默认上下文，不污染、不共享其他任务。
+- **ContextVar Token 与预算原子性**：进入作用域时显式保存 `token = ctx_var.set(ctx)`，仅在持有该 token 的 `finally` 中调用 `ctx_var.reset(token)`，避免跨帧/嵌套误复位（使用标准库上下文管理器封装）；`check_and_consume_budget()` 在**同一把 `threading.Lock`** 内完成「检查 remaining > 0、检查 requests_used < max_http_requests、requests_used += 1」三步，防止并发/重入竞态超发请求。
 - **贯穿范围**：同一上下文贯穿初稿、全部内容重写、每轮传输重试、退避等待和响应体读取全过程；内容重写不会重置 deadline，也不会重新获得 9 次预算。
-- **每次 HTTP 请求前检查**：`remaining = deadline_monotonic - time.monotonic()`；若 `remaining <= 0` 立即抛 `LLMTransportError`（`deadline_exceeded`）；若 `requests_used >= max_http_requests` 立即抛 `LLMTransportError`（`request_budget_exhausted`）；两项都通过后才 `requests_used += 1` 并发起请求。预算在请求发出前扣减，失败重试同样消耗预算。
+- **每次 HTTP 请求前检查**：在锁内调用 `check_and_consume_budget()`：`remaining = deadline_monotonic - time.monotonic()`；若 `remaining <= 0` 立即抛 `LLMTransportError`（结构化 `error_code=deadline_exceeded`）；若 `requests_used >= max_http_requests` 立即抛 `LLMTransportError`（`error_code=request_budget_exhausted`）；两项都通过后才 `requests_used += 1`。预算在请求发出前扣减，失败重试同样消耗预算。
 - **超时取值**：单次 socket 超时取 `min(timeout_seconds, remaining)`；每次重试/读取前重新计算 `remaining`，不得使用超过剩余 deadline 的超时值。
-- **响应体读取阶段约束**：不能只依赖 `urllib.request.urlopen(timeout=...)` 的单次 socket timeout。实现用 `http.client`/`urllib` 响应流循环按小块读取（例如 64KB），**每次读取前**检查 `time.monotonic() >= deadline_monotonic` 立即关闭响应并抛 deadline 异常；并在可行处把底层 socket 超时同步缩短到 `remaining`；超时或 deadline 触发时立即关闭连接。读取同时执行 1MB 字节硬截断。deadline 异常统一归入 `LLMTransportError`，终止本次生成。
+- **响应体读取阶段约束**：不能只依赖 `urllib.request.urlopen(timeout=...)` 的单次 socket timeout。实现用 `http.client`/`urllib` 响应流循环按小块读取（例如 64KB），**每次读取前**检查 `time.monotonic() >= deadline_monotonic` 立即关闭响应并抛 deadline 异常；并在可行处把底层 socket 超时同步缩短到 `remaining`；超时或 deadline 触发时立即关闭连接。若底层 socket 不支持动态改超时或 `settimeout` 抛 `OSError`/`ValueError`，**不得静默吞掉后继续无保护的阻塞读取**：将该情况按无法保证 deadline 处理，立即关闭响应/连接并抛 `LLMTransportError(deadline_exceeded)`；任何 deadline_exceeded、1MB 硬截断、解析异常路径都必须在 `finally`/上下文管理器中关闭 `response` 与底层连接，及时回收文件描述符。读取同时执行 1MB 字节硬截断（仅超限且 deadline 仍充足时标记为 `response_too_large`，不得误标 deadline）。
 - **退避等待约束**：等待前检查剩余时间，实际等待 `min(backoff, remaining)`；若 `remaining <= 0` 或退避后已无剩余时间，立即终止，不发下一次请求、不进下一内容轮。
-- **终止语义**：到达总 deadline 或请求预算耗尽即 `LLMTransportError`，按第 5/8 节写带 `failure_id` 的失败日志（若可），不进入下一内容轮重写、不发布故事；若前面轮次已有有效超纲词证据，只收集这些既有证据。
-- **任务隔离**：`ContextVar` 的值按线程/异步任务隔离且每次 `generate_story` 重新设置+`finally reset`，不同 `generate_story` 调用（即使同一进程顺序或并发执行）不共享 deadline、不共享计数器。
+- **终止语义**：到达总 deadline 或请求预算耗尽即 `LLMTransportError`（结构化 `error_code`：`deadline_exceeded` / `request_budget_exhausted`），按第 5/8 节写带 `failure_id` 的失败日志（若可），不进入下一内容轮重写、不发布故事；若前面轮次已有有效超纲词证据，只收集这些既有证据。
+- **任务隔离**：`ContextVar` 的值按线程/异步任务隔离且每次 `generate_story` 重新 `set(token)` + `finally reset(token)`，不同 `generate_story` 调用（即使同一进程顺序或并发执行）不共享 deadline、不共享计数器。
 
 ## 3. 模型配置与密钥管理
 
@@ -162,7 +163,7 @@ class GenerationContext:
 ### 7.3 超时与资源保护
 
 - 每次 HTTP 请求的 socket 超时取 `min(timeout_seconds, remaining_deadline)`，而不是固定使用 `timeout_seconds`；总耗时由 `GenerationContext.deadline_monotonic` 强约束，覆盖建连、等待响应和响应体分段读取；超时异常统一转为 `LLMTransportError`；
-- 响应体 1 MB 上限在**流式读取阶段按字节硬截断**（逐块读取、每块前检查截止时间，读满 1MB 仍有后续即中止并抛 `LLMResponseFormatError`，不把整包先读进内存；deadline 到期抛 `LLMTransportError`）；
+- 响应体 1 MB 上限在**流式读取阶段按字节硬截断**（逐块读取、每块前检查截止时间，读满 1MB 仍有后续即中止并抛 `LLMResponseFormatError`，`error_code=response_too_large`，不把整包先读进内存；deadline 到期抛 `LLMTransportError(deadline_exceeded)`）；若 `settimeout` 不可用或抛 `OSError`/`ValueError`，按无法保证 deadline 立即关闭响应/连接并抛 `LLMTransportError(deadline_exceeded)`，不静默继续；所有异常路径在 `finally` 关闭 response/socket；
 - 不使用流式输出（第一版简化实现，降低部分输出与失败恢复复杂度）。
 
 ## 8. 成本控制与请求日志
@@ -197,6 +198,7 @@ class GenerationContext:
 13. **全流程 deadline**：mock 每次响应/读取故意拖延，验证 `generate_story()` 总耗时受 `total_timeout_seconds` 约束（含响应体分段读取阶段），到期即终止、不进下一轮重写、不发布、写失败日志；
 14. **请求预算生命周期与任务隔离**：验证一次 `generate_story()` 跨初稿+重写+429/5xx 重试累计请求数不超过 9；预算耗尽不再发请求、不进下一内容轮；连续两次调用各自获得独立预算、互不串用，`ContextVar` 在 `finally` 复位；直接调用 Provider 不污染引擎上下文；
 15. **FakeLLM 兼容**：`FakeLLM(responses)` 两参数调用方式与 D2-2 全部 14 项测试保持不变，D2-4 不要求 FakeLLM 读取 deadline/上下文；
+15a. **并发/重入与失败兜底**：多线程并发调用验证 `check_and_consume_budget` 不超发、每任务独立预算；嵌套 `generation_context` 使用独立 token 互不误复位；mock `settimeout` 抛 `OSError` 时立即关闭连接抛 `deadline_exceeded` 而不是继续挂起；读流中途触发 1MB 且 remaining 充足时断言 `response_too_large` 而非 `deadline_exceeded`；
 16. 完整回归：D2-1 17/17、D2-2 14/14、D2-3 17/17、S1–S3、阶段2阶段1 19/19、阶段1 12/12、test_kb 30 OK。
 
 ### 9.2 真实模型人工抽样验收（由用户在本地提供密钥后执行）
@@ -267,3 +269,12 @@ GPT 对固定 SHA `6673e76a8b1e350586df893c6ce696eafc9cb0d6` 的审查结论：�
 6. 第 9.1 节新增 deadline、预算生命周期/任务隔离、FakeLLM 兼容共 3 项测试（第 13–15 项）。
 
 本补充仅修改设计稿；提交新固定 SHA 后交 Gemini 仅做此项专项复核，再交 GPT 确认正式冻结，随后按 S1→S2→S3→S4 连续推进。
+
+## 15. Gemini 专项复核与落实（2026-12-24）
+
+Gemini 对补充稿（SHA `0859b7e0b17136a646f104d3dea4ffe7d49a0d86`）专项复核：有条件通过，认为 deadline/预算/分段读流/退避/finally 复位已形成闭环，补 2 项工程细节后可通过：
+
+1. **ContextVar token 与计数原子性**：显式保存 `token = ctx_var.set(ctx)`，在 `finally` 中只 reset 自己持有的 token；`check_and_consume_budget()` 在同一把 `threading.Lock` 内原子完成检查 `remaining > 0`、检查 `requests_used < max_http_requests`、`requests_used += 1`；Provider 直接调用用显式可选 `context=None` 或局部 `with` 作用域，不裸改全局上下文。已写入 2.3 节。
+2. **`sock.settimeout` 失败降级与流关闭兜底**：底层 socket 不支持动态改超时或 `settimeout` 抛 `OSError`/`ValueError` 时不得静默继续，立即关闭响应/连接并抛 `LLMTransportError(deadline_exceeded)`；任何 deadline_exceeded、1MB 截断、解析异常都在 `finally`/上下文管理器关闭 response 与连接。已写入 2.3、7.3 节。
+
+非阻断建议已吸收：`GenerationContext`/异常带结构化 `error_code`（`deadline_exceeded`、`request_budget_exhausted`、`response_too_large`）；新增并发/重入、`settimeout` 失败、1MB 截断不误标 deadline 的测试（第 9.1 节第 15a 项）。本稿提交新固定 SHA 后交 GPT 确认正式冻结设计。
