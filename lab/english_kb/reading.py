@@ -248,7 +248,7 @@ READING_FILE_SKELETONS = {
 }
 
 STORY_FIELDS = (
-    "story_id", "scene_id", "title", "text", "word_count", "questions",
+    "story_id", "version", "scene_id", "title", "text", "word_count", "questions",
     "new_words", "check_report", "attempt_count", "status", "created_at",
 )
 QUESTION_FIELDS = ("question_id", "question", "options", "correct_option", "evidence")
@@ -266,9 +266,12 @@ def validate_story_structure(story: dict) -> None:
     missing = [f for f in STORY_FIELDS if f not in story]
     if missing:
         raise ReadingDataError(f"story 缺少字段：{missing}")
+    version = story.get("version")
+    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        raise ReadingDataError("story.version 必须是正整数")
     qs = story.get("questions")
-    if not isinstance(qs, list):
-        raise ReadingDataError("story.questions 必须是列表")
+    if not isinstance(qs, list) or len(qs) != READING_CONFIG_DEFAULTS["questions_per_story"]:
+        raise ReadingDataError("story.questions 必须恰好 3 道")
     seen_qids: set[str] = set()
     for q in qs:
         if not isinstance(q, dict):
@@ -276,16 +279,27 @@ def validate_story_structure(story: dict) -> None:
         miss = [f for f in QUESTION_FIELDS if f not in q]
         if miss:
             raise ReadingDataError(f"question 缺少字段：{miss}")
-        if q["question_id"] in seen_qids:
-            raise ReadingDataError(f"question_id 重复：{q['question_id']}")
-        seen_qids.add(q["question_id"])
+        qid = q["question_id"]
+        if not isinstance(qid, str) or not qid.strip():
+            raise ReadingDataError("question_id 必须是非空字符串")
+        if qid in seen_qids:
+            raise ReadingDataError(f"question_id 重复：{qid}")
+        seen_qids.add(qid)
+        for field in ("question", "evidence"):
+            if not isinstance(q[field], str) or not q[field].strip():
+                raise ReadingDataError(f"{field} 必须是非空字符串")
         opts = q["options"]
         if not isinstance(opts, list) or len(opts) != READING_CONFIG_DEFAULTS["options_per_question"]:
-            raise ReadingDataError("question.options 必须是 3 个选项")
-        if len({str(o).strip() for o in opts}) != len(opts):
+            raise ReadingDataError("question.options 必须恰好是 3 个选项")
+        if any(not isinstance(o, str) or not o.strip() for o in opts):
+            raise ReadingDataError("question.options 的每个选项都必须是非空字符串")
+        if len({o.strip() for o in opts}) != len(opts):
             raise ReadingDataError("question.options 必须互不相同")
         if q["correct_option"] not in opts:
             raise ReadingDataError("correct_option 必须存在于 options 中")
+
+
+PENDING_WORD_STATUSES = {"pending", "approved_for_story", "approved_for_kb", "rejected"}
 
 
 def validate_pending_word_record(rec: dict) -> None:
@@ -294,8 +308,10 @@ def validate_pending_word_record(rec: dict) -> None:
     miss = [f for f in PENDING_WORD_FIELDS if f not in rec]
     if miss:
         raise ReadingDataError(f"pending word 缺少字段：{miss}")
-    if rec["status"] not in {"pending", "approved", "rejected"}:
+    if rec["status"] not in PENDING_WORD_STATUSES:
         raise ReadingDataError(f"非法 pending word 状态：{rec['status']}")
+    # approved_for_kb 只表示家长批准进入显式导出流程，不等于 KB confirmed；
+    # 本模块不得因此直接调用 kb.add_words() 或改写 KB 状态。
 
 
 def init_reading_files(directory: str | Path) -> dict[str, Path]:

@@ -178,7 +178,7 @@ def t10_data_files_and_stage1_isolation():
         assert json.loads((Path(d) / "reading_progress.json").read_text(encoding="utf-8")) == {"keep": True}
     # 结构校验：合法故事通过，缺字段/重复选项/correct_option 不存在被拒
     good = {
-        "story_id": "s1", "scene_id": "taoyuan_oath", "title": "Test", "text": "x",
+        "story_id": "s1", "version": 1, "scene_id": "taoyuan_oath", "title": "Test", "text": "x",
         "word_count": 60, "new_words": [], "check_report": {}, "attempt_count": 1,
         "status": "published", "created_at": "2026-12-24T08:00:00+08:00",
         "questions": [
@@ -202,6 +202,101 @@ def t10_data_files_and_stage1_isolation():
     return "四个阅读数据文件独立初始化、不覆盖已有文件、不碰阶段1文件；故事结构校验生效"
 
 
+def _story_with(n_questions: int = 3) -> dict:
+    return {
+        "story_id": "s1", "version": 1, "scene_id": "taoyuan_oath", "title": "Test", "text": "x",
+        "word_count": 60, "new_words": [], "check_report": {}, "attempt_count": 1,
+        "status": "published", "created_at": "2026-12-24T08:00:00+08:00",
+        "questions": [
+            {"question_id": f"q{i}", "question": "Q?", "options": ["A", "B", "C"],
+             "correct_option": "A", "evidence": "x"} for i in range(n_questions)
+        ],
+    }
+
+
+def _expect_story_rejected(story: dict, label: str):
+    try:
+        reading.validate_story_structure(story)
+        raise AssertionError(f"{label} 未被拒绝")
+    except reading.ReadingDataError:
+        pass
+
+
+def t11_r1_t1_zero_questions():
+    _expect_story_rejected(_story_with(0), "0 道题")
+    return "D2-1-R1-T1：0 道题的故事被拒绝"
+
+
+def t12_r1_t2_two_questions():
+    _expect_story_rejected(_story_with(2), "2 道题")
+    return "D2-1-R1-T2：2 道题的故事被拒绝"
+
+
+def t13_r1_t3_four_questions():
+    _expect_story_rejected(_story_with(4), "4 道题")
+    return "D2-1-R1-T3：4 道题的故事被拒绝"
+
+
+def t14_r1_t4_question_fields_and_options():
+    base = _story_with(3)
+    bad = copy.deepcopy(base); bad["questions"][0]["options"] = ["A", "B", "C", "D"]
+    _expect_story_rejected(bad, "4 个选项")
+    bad = copy.deepcopy(base); bad["questions"][0]["options"] = ["A", "B", 3]
+    _expect_story_rejected(bad, "非字符串选项")
+    bad = copy.deepcopy(base); bad["questions"][0]["options"] = ["A", "", "C"]
+    _expect_story_rejected(bad, "空选项")
+    bad = copy.deepcopy(base); bad["questions"][0]["options"] = ["A", "A", "C"]
+    _expect_story_rejected(bad, "重复选项")
+    for field in ("question", "evidence"):
+        bad = copy.deepcopy(base); bad["questions"][0][field] = "   "
+        _expect_story_rejected(bad, f"{field} 为空")
+        bad = copy.deepcopy(base); bad["questions"][0][field] = 123
+        _expect_story_rejected(bad, f"{field} 非字符串")
+    bad = copy.deepcopy(base); bad["questions"][0]["question_id"] = ""
+    _expect_story_rejected(bad, "空 question_id")
+    bad = copy.deepcopy(base); bad["questions"][1]["question_id"] = "q0"
+    _expect_story_rejected(bad, "重复 question_id")
+    bad = copy.deepcopy(base); bad["questions"][0]["correct_option"] = "Z"
+    _expect_story_rejected(bad, "correct_option 不存在")
+    reading.validate_story_structure(_story_with(3))  # 合法对照
+    return "D2-1-R1-T4：选项数量/类型/唯一性、question/evidence 非空、question_id、correct_option 均强制校验"
+
+
+def t15_r2_t1_missing_version():
+    bad = _story_with(3); bad.pop("version")
+    _expect_story_rejected(bad, "缺少 version")
+    return "D2-1-R2-T1：缺少 version 被拒绝"
+
+
+def t16_r2_t2_bad_version():
+    base = _story_with(3)
+    reading.validate_story_structure(base)
+    for bad_version in (0, -1, "1", True, None):
+        bad = copy.deepcopy(base); bad["version"] = bad_version
+        _expect_story_rejected(bad, f"version={bad_version!r}")
+    return "D2-1-R2-T2：version=0/-1/字符串/布尔/None 被拒绝，version=1 通过"
+
+
+def t17_r2_t3_pending_statuses():
+    base = {"word": "emperor", "scene_id": "taoyuan_oath",
+            "source_sentence": "The emperor is here.", "status": "pending",
+            "first_seen_at": "2026-12-24T08:00:00+08:00"}
+    for st in ("pending", "approved_for_story", "approved_for_kb", "rejected"):
+        rec = dict(base); rec["status"] = st
+        reading.validate_pending_word_record(rec)
+    for bad_status in ("approved", "confirmed", "exported_to_kb", "rejected_for_story"):
+        rec = dict(base); rec["status"] = bad_status
+        try:
+            reading.validate_pending_word_record(rec)
+            raise AssertionError(f"非法 pending 状态 {bad_status} 未被拒绝")
+        except reading.ReadingDataError:
+            pass
+    assert reading.PENDING_WORD_STATUSES == {
+        "pending", "approved_for_story", "approved_for_kb", "rejected"
+    }
+    return "D2-1-R2-T3：pending 区分本篇批准 approved_for_story 与导出批准 approved_for_kb（不等于 KB confirmed），旧 approved 被拒"
+
+
 TESTS = [
     ("D2-1-1 白名单文件结构与非法数据拒绝", t1_glossary_structure),
     ("D2-1-2 白名单与 's 属格程序生成", t2_whitelist_and_possessive_generation),
@@ -213,6 +308,13 @@ TESTS = [
     ("D2-1-8 入口不暴露 new_words 防投毒", t8_no_external_new_words_parameter),
     ("D2-1-9 s 结尾名字双属格", t9_name_ending_in_s_possessive_variants),
     ("D2-1-10 阅读数据骨架与阶段1隔离", t10_data_files_and_stage1_isolation),
+    ("D2-1-R1-T1 故事0道题拒绝", t11_r1_t1_zero_questions),
+    ("D2-1-R1-T2 故事2道题拒绝", t12_r1_t2_two_questions),
+    ("D2-1-R1-T3 故事4道题拒绝", t13_r1_t3_four_questions),
+    ("D2-1-R1-T4 题目选项不是3个字符串等拒绝", t14_r1_t4_question_fields_and_options),
+    ("D2-1-R2-T1 缺少version拒绝", t15_r2_t1_missing_version),
+    ("D2-1-R2-T2 version为0或负数拒绝", t16_r2_t2_bad_version),
+    ("D2-1-R2-T3 pending四状态区分", t17_r2_t3_pending_statuses),
 ]
 
 
