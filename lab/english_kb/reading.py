@@ -300,18 +300,84 @@ def validate_story_structure(story: dict) -> None:
 
 
 PENDING_WORD_STATUSES = {"pending", "approved_for_story", "approved_for_kb", "rejected"}
+PENDING_SOURCE_TYPES = {
+    "story", "question", "option",
+    "failed_draft_story", "failed_draft_question", "failed_draft_option",
+    "parent_manual",
+}
+PENDING_SOURCE_FIELDS = ("story_id", "story_version", "source_type", "source_sentence", "seen_at")
+PENDING_RECORD_FIELDS = (
+    "pending_id", "word", "scene_id", "sources", "story_id", "story_version",
+    "source_sentence", "source_type", "status", "first_seen_at", "updated_at", "review_note",
+)
+PENDING_WORD_RE = re.compile(r"[a-z]+(?:'[a-z]+)?")
 
 
-def validate_pending_word_record(rec: dict) -> None:
+def _is_iso_text(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _validate_pending_source(src: dict) -> None:
+    if not isinstance(src, dict):
+        raise ReadingDataError("pending source 必须是对象")
+    miss = [f for f in PENDING_SOURCE_FIELDS if f not in src]
+    if miss:
+        raise ReadingDataError(f"pending source 缺少字段：{miss}")
+    if src["story_id"] is not None and (not isinstance(src["story_id"], str) or not src["story_id"].strip()):
+        raise ReadingDataError("pending source.story_id 必须是非空字符串或 null")
+    ver = src["story_version"]
+    if ver is not None and (isinstance(ver, bool) or not isinstance(ver, int) or ver < 1):
+        raise ReadingDataError("pending source.story_version 必须是正整数或 null")
+    if src["source_type"] not in PENDING_SOURCE_TYPES:
+        raise ReadingDataError(f"非法 pending source_type：{src['source_type']!r}")
+    if not isinstance(src["source_sentence"], str) or not src["source_sentence"].strip():
+        raise ReadingDataError("pending source.source_sentence 必须是非空字符串")
+    if not _is_iso_text(src["seen_at"]):
+        raise ReadingDataError("pending source.seen_at 必须是非空时间字符串")
+
+
+def validate_pending_record(rec: dict) -> None:
+    """D2-3 完整 pending 记录严格校验（store 读取/写入使用）。"""
+    validate_pending_word_record(rec)
+    miss = [f for f in PENDING_RECORD_FIELDS if f not in rec]
+    if miss:
+        raise ReadingDataError(f"pending 记录缺少字段：{miss}")
+    word = rec["word"]
+    if not isinstance(word, str) or not PENDING_WORD_RE.fullmatch(word):
+        raise ReadingDataError("pending word 必须是规范化小写单词（[a-z]+(?:'[a-z]+)?）")
+    scene_id = rec["scene_id"]
+    if not isinstance(scene_id, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", scene_id):
+        raise ReadingDataError(f"非法 pending scene_id：{scene_id!r}")
+    if rec["pending_id"] != f"{scene_id}:{word}":
+        raise ReadingDataError("pending_id 必须等于 scene_id:word")
+    sources = rec["sources"]
+    if not isinstance(sources, list) or not sources:
+        raise ReadingDataError("pending sources 必须是非空列表")
+    for src in sources:
+        _validate_pending_source(src)
+    first = sources[0]
+    for f in ("story_id", "story_version", "source_sentence", "source_type"):
+        if rec[f] != first[f]:
+            raise ReadingDataError(f"pending.{f} 必须与 sources[0].{f} 一致")
+    for f in ("first_seen_at", "updated_at"):
+        if not _is_iso_text(rec[f]):
+            raise ReadingDataError(f"pending.{f} 必须是非空时间字符串")
+    if not isinstance(rec["review_note"], str):
+        raise ReadingDataError("pending.review_note 必须是字符串")
+
+
+def validate_pending_word_record(rec: dict, *, strict: bool = False) -> None:
     if not isinstance(rec, dict):
         raise ReadingDataError("pending word 记录必须是对象")
     miss = [f for f in PENDING_WORD_FIELDS if f not in rec]
     if miss:
         raise ReadingDataError(f"pending word 缺少字段：{miss}")
-    if rec["status"] not in PENDING_WORD_STATUSES:
-        raise ReadingDataError(f"非法 pending word 状态：{rec['status']}")
+    if not isinstance(rec["status"], str) or rec["status"] not in PENDING_WORD_STATUSES:
+        raise ReadingDataError(f"非法 pending word 状态：{rec['status']!r}")
     # approved_for_kb 只表示家长批准进入显式导出流程，不等于 KB confirmed；
     # 本模块不得因此直接调用 kb.add_words() 或改写 KB 状态。
+    if strict:
+        validate_pending_record(rec)
 
 
 def init_reading_files(directory: str | Path) -> dict[str, Path]:
