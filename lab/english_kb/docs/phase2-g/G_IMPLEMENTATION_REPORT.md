@@ -3,7 +3,7 @@
 - 设计稿：`PHASE2_G_DESIGN.md`（v2，GPT 授权，固定 SHA `f099cb79d769475d5bcfd7c052ba75bdd0524763`）
 - 实现：豆包（本地电脑实跑）
 - 日期：2026-12-24
-- 状态：**15 项验收 15/15 通过；全部既有回归与 B1 13 项重新通过；待 GPT 独立源码复审**
+- 状态：**15 项验收 15/15 通过；全部既有回归与 B1 13 项重新通过；GPT 第一轮复审已接受 15 项结果与 7/8 条增量决策，第 7 条已按处方修复并重跑 15/15；待 GPT 最终冻结裁定**
 
 ## 1. 交付范围
 
@@ -98,4 +98,18 @@
 | `frontend/app.js` | `0a309eb88d0c0033c11819ad570b793eac6f2889efa63913e709b393b7b48de7` | `18363851b80f21b6a53697b3eae093ea4c8befb2f8e5992185a2756dd8c0736a` |
 | `frontend/styles.css` | `e36d02d14bfb322b9f4d4d5e57863148b92ace3b301e27dc6f9afa75397b618e` | `e7072a5f272e8f136378bd9e4e68e9782522de816844356bfe12c26090d46551` |
 
-新增：`reading_profile.py` `c87e2e04146a08b3f773599c8501546f3ef8157331d6c53133dce62536524797`；`reading_profile.json` `e1757348532675ea41cf40a476d6ad853244d874f76565d8f27c926a20f7d304`；`acceptance_d2_6_g.py` `613213e6bbe502291157bcae45b908046a844157e8e02dda5a47007add2ebe56`。其余 35 项不变，完整清单见 `docs/phase2-g/frozen_hashes.json`。
+新增：`reading_profile.py` `c87e2e04146a08b3f773599c8501546f3ef8157331d6c53133dce62536524797`；`reading_profile.json` `e1757348532675ea41cf40a476d6ad853244d874f76565d8f27c926a20f7d304`；`acceptance_d2_6_g.py` `8756aa6fb8b0ff84dac0243e2bc81ea83740824a3391d782ecf462bc3faceb41`。其余 35 项不变，完整清单见 `docs/phase2-g/frozen_hashes.json`。
+
+## 8. GPT 第一轮复审与本轮修复
+
+**GPT 裁定（针对固定 SHA `08a5795df98405b8e483d01364a9570386b6fe4c`）**
+- 15 项验收结果**全部接受**；业务源码（`reading_profile.py` / `reading_server.py` / 前端）**没有发现需要修改的地方**。
+- 8 条增量决策：第 1–6、8 条**接受**；第 7 条（B1 冻结记录保护）**有条件接受**——保护目的正确，但 `_run_suite()` 抛异常时恢复代码不会执行，B1 验收失败反而可能留下被改写的冻结记录。
+- 唯一阻断项：验收脚本异常退出时的冻结记录恢复保护。
+
+**按处方修复（只改 `acceptance_d2_6_g.py` 的 `t09_regression_suites()` 一个函数）**
+- 把 B1 验收调用包进 `try`，恢复逻辑放进 `finally`：无论 B1 验收成功、失败还是超时，都把 `docs/phase2-b1/frozen_hashes.json` 恢复为运行前字节（文件缺失同样恢复），随后仍保留原有的一致性断言。
+
+**修复后的验证**
+- 专项验证（临时脚本，不入仓）：伪造 B1 验收「先重写冻结记录、随后抛异常退出」，确认异常抛出后 B1 冻结文件**逐字节恢复**（`restored: True` / `T09 FINALLY GUARD: PASS`），且 `git status` 显示该文件未被改动。
+- 全量重跑：`D2-6-G RESULT: 15/15 PASSED`；35 项旧基线哈希不变；`docs/phase2-g/frozen_hashes.json` 已更新为修复后的哈希（`acceptance_d2_6_g.py` 现为 `8756aa6f…`）。

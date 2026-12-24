@@ -30,7 +30,7 @@ lab/english_kb/acceptance_d2_5_2.py	468	27174	"""D2-5-2 专项验收：阅读最
 lab/english_kb/acceptance_d2_5_3.py	548	31583	"""D2-5-3 专项验收：答题记录持久化、历史列表、结果重开、重启幂等、损坏保护、并发安全。"""
 lab/english_kb/acceptance_d2_5_4.py	468	23680	"""D2-5-4 阅读前端集成验收与冻结：串联全链路、多故事/多版本、多次答题、刷新/重启、异常路径与冻结哈希。"""
 lab/english_kb/acceptance_d2_6_b1.py	927	46454	"""第二阶段 B1 验收：阅读查词与句子讲解（13 项）。
-lab/english_kb/acceptance_d2_6_g.py	763	34487	"""第二阶段 G 验收：个性化基础（头像 / 主题 / 伙伴 / 星星，15 项）。
+lab/english_kb/acceptance_d2_6_g.py	769	34583	"""第二阶段 G 验收：个性化基础（头像 / 主题 / 伙伴 / 星星，15 项）。
 lab/english_kb/acceptance_step1.py	277	11422	"""第一步验收测验：逐条执行 GPT 与 Gemini 布置的 12 项黑盒任务并打印实际结果。
 lab/english_kb/acceptance_step2_phase1.py	630	34124	# -*- coding: utf-8 -*-
 lab/english_kb/demo.py	104	4226	"""第一步（知识底座）演示脚本。
@@ -52,7 +52,7 @@ lab/english_kb/docs/d2-5-4/04_progress_corrupt_error.png	347	151836	�PNG
 lab/english_kb/docs/d2-5-4/frozen_hashes.json	37	3317	{
 lab/english_kb/docs/phase2-b1/B1_IMPLEMENTATION_REPORT.md	101	11165	# 第二阶段 B1 实现交付说明（豆包，2026-12-24）
 lab/english_kb/docs/phase2-b1/frozen_hashes.json	160	8103	{
-lab/english_kb/docs/phase2-g/G_IMPLEMENTATION_REPORT.md	101	9250	# 第二阶段 G：个性化基础实现交付说明
+lab/english_kb/docs/phase2-g/G_IMPLEMENTATION_REPORT.md	115	10815	# 第二阶段 G：个性化基础实现交付说明
 lab/english_kb/docs/phase2-g/frozen_hashes.json	176	8963	{
 lab/english_kb/frontend/app.js	883	33250	"use strict";
 lab/english_kb/frontend/index.html	28	882	<!doctype html>

@@ -582,10 +582,16 @@ def t08_frozen_hashes():
 
 def t09_regression_suites():
     b1_before = B1_HASHES.read_bytes()
-    _run_suite([sys.executable, "acceptance_d2_6_b1.py"], ["D2-6-B1 RESULT: 13/13 PASSED"], "B1")
-    if B1_HASHES.read_bytes() != b1_before:
-        # B1 验收会重写自己的哈希记录；G 不得覆盖 B1 冻结记录，原样恢复
-        B1_HASHES.write_bytes(b1_before)
+    try:
+        _run_suite(
+            [sys.executable, "acceptance_d2_6_b1.py"],
+            ["D2-6-B1 RESULT: 13/13 PASSED"],
+            "B1",
+        )
+    finally:
+        # 无论 B1 验收成功、失败还是超时，都必须恢复冻结记录。
+        if not B1_HASHES.exists() or B1_HASHES.read_bytes() != b1_before:
+            B1_HASHES.write_bytes(b1_before)
     assert B1_HASHES.read_bytes() == b1_before, "B1 冻结记录被改动"
     _run_suite([sys.executable, "acceptance_d2_5_2.py"], ["D2-5-2 RESULT: 18/18 PASSED"], "D2-5-2")
     _run_suite([sys.executable, "acceptance_d2_5_3.py"], ["D2-5-3 RESULT: 15/15 PASSED"], "D2-5-3")
