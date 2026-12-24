@@ -335,6 +335,23 @@ def t02_csv_rules():
         assert items[1]["reason"] == "suspected_split_word" and items[1]["word"] is None
         assert items[1]["sources"][0]["line_no"] == 2
 
+        # 首条非空记录超长：它记为 skipped/too_long，且不得让后续记录再获得表头识别机会
+        over = "x" * 600
+        body = _create(c, f"{over},释义\nword,meaning\napple,苹果\n", "toolong_first.csv")
+        items = _items(c, body["import_id"])
+        assert [(i["kind"], i["reason"]) for i in items] == [
+            ("skipped", "too_long"), ("word", ""), ("word", "")], items
+        assert items[1]["word"] == "word" and items[1]["meaning"] == "meaning", items[1]
+        assert items[2]["word"] == "apple" and items[2]["meaning"] == "苹果", items[2]
+        assert body["stats"]["lines"] == 3, body["stats"]
+
+        # 同上但第二条是中文表头样式：按普通数据解析为 invalid_word（不得被当作表头）
+        body = _create(c, f"{over},释义\n单词,释义\napple,苹果\n", "toolong_first_cjk.csv")
+        items = _items(c, body["import_id"])
+        assert [(i["kind"], i["reason"]) for i in items] == [
+            ("skipped", "too_long"), ("skipped", "invalid_word"), ("word", "")], items
+        assert items[1]["word_raw"] == "单词" and items[1]["sources"][0]["line_no"] == 2
+
         # 扩展名推断 + 显式 format 覆盖
         body = _create(c, "castle,城堡\n", "x.txt", fmt="csv")
         items = _items(c, body["import_id"])

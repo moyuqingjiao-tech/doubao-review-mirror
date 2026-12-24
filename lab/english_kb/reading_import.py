@@ -305,11 +305,10 @@ def _parse_csv(content: str, lines: list[str]) -> list[dict]:
             prev = reader.line_num
             if not row or all(not cell.strip() for cell in row):
                 continue
-            if any(len(line) > MAX_LINE_CHARS for line in lines[start_line - 1:prev]):
-                items.append(_too_long_item(start_line, lines[start_line - 1]))
-                continue
             cells = [cell.strip() for cell in row]
             raw_first = lines[start_line - 1]
+            # 表头识别必须先于「超长跳过」：第一条非空记录即使超长也消耗掉唯一一次表头识别机会，
+            # 否则后续记录会被误判为表头（v4 §5.6；GPT 复审阻断项）。
             if not header_checked:
                 header_checked = True
                 col1 = cells[0].lower() if len(cells) > 0 else ""
@@ -322,6 +321,9 @@ def _parse_csv(content: str, lines: list[str]) -> list[dict]:
                     item["sources"] = [{"line_no": start_line, "raw_line": _truncate_raw(raw_first)}]
                     items.append(item)
                     continue
+            if any(len(line) > MAX_LINE_CHARS for line in lines[start_line - 1:prev]):
+                items.append(_too_long_item(start_line, raw_first))
+                continue
             word_cell = cells[0] if cells else ""
             meaning = cells[1] if len(cells) > 1 else ""
             extra = cells[2] if len(cells) > 2 else ""
