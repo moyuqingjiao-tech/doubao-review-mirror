@@ -1,6 +1,6 @@
-# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v1
+# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v2
 
-提出：豆包。日期：2026-12-24。
+提出：豆包。日期：2026-12-24。v2 已按 GPT 对 v1（固定 SHA `be2e5f3134acc6840b707f4548f8800e160c9674`）的裁定处方修订，见 §10。
 上游：第二阶段总路线由 GPT 裁定为 B 阅读增强 → G 个性化基础 → **F 学习报告** → A 家长资料导入 → D 家长工作台 → C 听力 → E 诊断补弱 → H 小程序。B1 冻结于 `36e2e89490b29626348a11e9b0b938812028f1f9`；G 冻结于 `ac07b7e4c7cc60cf8302bb4dc56c71485e2c4eb7`。
 
 ## 1. 目标与边界
@@ -8,75 +8,127 @@
 **目标**：家长打开一个页面就能看清孩子这段时间读了什么、读得怎么样、卡在哪——全部由本机已有数据**确定性派生**，零模型调用、零外部资源、零新增写入。
 
 **明确不做**（避免 scope 膨胀）：
-- 任何模型调用；任何生成式评语、个性化建议、鼓励话术（生成式建议属 E 阶段）
-- 诊断归因与补弱推荐（E）；家长资料导入（A）；家长工作台的多页/权限/多孩子管理（D）
-- 导出 PDF / Excel / 分享链接 / 邮件或消息推送
-- **阅读时长统计**：现有 attempt 没有 duration 字段；不新增提交字段、不改 D2-5-2 已冻结的提交契约（列为已知缺口）
+- 任何模型调用；任何生成式评语、个性化建议、鼓励话术
+- **任何规则标签**（GPT 裁定：不做「正确率低于 60%」之类标签，避免报告提前变成诊断系统）
+- 诊断归因与补弱推荐（E）；家长资料导入（A）；家长工作台的多页 / 权限 / 多孩子管理（D）
+- 导出 PDF / Excel / 分享链接 / 邮件或消息推送；不引入任何打印库（打印仅 `@media print`）
+- **阅读时长统计**：现有 attempt 没有 duration 字段；不新增提交字段、不改 D2-5-2 已冻结的提交契约（已知缺口）
 - 跨孩子对比、排名、目标设定
 - **任何写操作**：报告是纯读派生，`GET` 绝不落盘
 
-**依赖与不动项**：只读复用 `reading_records.ReadingRecordStore.list_attempts`、`reading_profile` 的星星与 profile 视图、`reading_stories.json` 故事元信息、`reading_explain_cache.json` 讲解缓存（只读解析，**不调用 explainer、不触发任何模型**）。不改 `kb.py`、`reading.py`、`reading_engine.py`、`reading_llm.py`、`reading_records.py`、`reading_explain.py`、`reading_profile.py`、`reading_pending.py`。
+**依赖与不动项**：只读复用 `reading_records.ReadingRecordStore.list_attempts`、`reading_profile` 的星星与 profile 视图、`reading_stories.json` 故事元信息、`reading_explain_cache.json` 讲解缓存（**自行只读解析，不调用 explainer、不触发任何模型、不修改 `reading_explain.py` 与缓存文件**）。不改 `kb.py`、`reading.py`、`reading_engine.py`、`reading_llm.py`、`reading_records.py`、`reading_explain.py`、`reading_profile.py`、`reading_pending.py`。
 
 ## 2. 文件边界
 
 | 类型 | 文件 | 说明 |
 | --- | --- | --- |
 | 新增 | `reading_report.py` | 报告派生：数据读取与严格校验、窗口过滤、聚合、错题与查词统计、错误码 |
-| 新增 | `acceptance_d2_6_f.py` | F 的验收脚本 |
+| 新增 | `acceptance_d2_6_f.py` | F 的 19 项验收 |
 | 修改 | `reading_server.py` | 新增 `GET /api/reading/report` 一个路由 + 错误码 + 辅助方法 |
 | 修改 | `frontend/app.js` | 首页「家长报告」入口 + 报告视图（概览 / 趋势 / 故事明细 / 错题 / 查词） |
 | 修改 | `frontend/styles.css` | **只追加**规则（报告视图 + `@media print`） |
 
 **基线**：以 G 冻结状态为基线，共 **41 项**受控文件 = 原 35 项不变 + G 修改 3 项（取 G 新哈希）+ G 新增 3 项。F 只允许改上表 3 项、新增 2 项，**其余 38 项哈希不得变**；G 的冻结记录 `docs/phase2-g/frozen_hashes.json` 保持原样不覆盖，F 另存 `docs/phase2-f/frozen_hashes.json`。
 
-## 3. 数据来源与派生口径（全部只读）
+## 3. 数据来源、字段映射与派生口径（全部只读）
 
-| 来源 | 用途 | 读取方式 |
+### 3.1 字段映射（不重新判分、不重新生成结果）
+
+`reading_records.list_attempts()` 返回的是**持久化记录**；服务层 `attempt_view()` 才是「记录 + 故事版本」组合成结果视图的既有适配逻辑。**F 不复用、不修改 `attempt_view()`，也不重新判分、不重新生成任何结果**，只直接读取下列**持久化字段**：
+
+| 持久化字段（记录内） | 用途 | 校验 |
 | --- | --- | --- |
-| `reading_progress.json` | 阅读次数、得分、错题、时间 | `ReadingRecordStore.list_attempts(child_id)`（已按 `submitted_at` 倒序） |
-| `reading_stories.json` | 故事标题、场景、词数、题干 | 现有 `_read_stories`；只按 `record.story_key` 取对应版本 |
-| `reading_profile` | 星星、头像 / 主题 / 伙伴 | `build_view()`，与首页**同源** |
-| `reading_explain_cache.json` | 查词数、句子讲解数、常查词 | 只读解析 `entries` 键：`w:<child_id>:<story_id>:<version>:<idx>:<word>`、`s:<child_id>:<story_id>:<version>:<idx>`；**只统计属于请求 `child_id` 的键** |
+| `attempt_id` | 记录唯一键 | 非空字符串（`list_attempts` 已保证） |
+| `child_id` | 归属孩子 | 由 `list_attempts(child_id)` 保证只返回该 child |
+| `story_key` | 故事版本定位 | 缺失时回退 `f"{story_id}#v{story_version}"`；两者都不可用 → 记为**无故事键**（见 §3.3） |
+| `story_id` / `story_version` | 回退定位、版本区分 | 缺失不报错，仅影响故事定位 |
+| `story_title` / `scene_id` | 展示（记录自带快照） | 缺失时用故事元信息补；仍缺失则 `null` |
+| `score` / `total` | 得分与题数 | **必须非负整数且排除 `bool`**；缺失或非法 → 500 `records_corrupt`（与 G 一致，不静默） |
+| `results[]` | 错题统计 | 必须是 list；每项 `question_id` 为字符串、`is_correct` 为 `bool`；非法 → 500 `records_corrupt` |
+| `answers[]` | **不使用**（仅由 `list_attempts` 用于幂等指纹校验） | — |
+| `submitted_at` | 窗口与趋势 | 见 §3.2；无效不报错，单列计数 |
+| `source` | 不使用 | — |
 
-**口径定义（逐条写死，避免歧义）**：
-- 阅读次数 = 窗口内 attempts 条数。
-- 答对 / 总题数 = `Σscore` / `Σtotal`；`total` 缺失或非法（与 G 一致：必须非负整数、排除 `bool`）→ 500 `records_corrupt`，不静默。
-- 正确率 = `Σscore / Σtotal`；`Σtotal = 0` 时为 `null`（不写 0%，不猜）。
-- 读过的故事数 = 窗口内**去重 `story_key`** 数。
-- 累计阅读词数 = 窗口内**去重 `story_key`** 的 `word_count` 之和（同一故事重读不重复累加）；任一故事元信息缺失 → 该项为 `null` 且响应标记 `partial: true`。
-- 星星 = 累计值，**不受窗口影响**（与首页口径一致），响应中明确标注。
-- 最近一次阅读 = 窗口内 `submitted_at` 最大值；无记录为 `null`。
-- 错题 = 窗口内 `results` 中 `is_correct = false` 的条目，按 `(story_key, question_id)` 聚合：错了几次、该题共答了几次、题干文本（来自故事元信息；缺失则 `question_text: null`）。
-- 查词 = 该 child 的 `w:` 缓存条目数（键本身去重）与按 `word` 聚合的常查词 Top N（默认 5，上限 20）；句子讲解 = `s:` 条目数。**缓存无时间戳 → 只能给累计值，不进窗口、不进趋势**，响应与前端都要如实标注。
-- 每日趋势 = 按 `submitted_at` 的日期部分聚合 `{date, attempts, correct, total}`；`submitted_at` 由 `_now_iso()` 产出、固定 `+08:00` 偏移。**无法解析或无时区偏移的记录不进趋势**，计入 `undated_attempts`，绝不猜日期。
+**故事版本定位**：读 `reading_stories.json`（既有 `_read_stories`），以 `stories[story_key]` 取对应版本；只读 `title` / `scene_id` / `word_count` / `questions[].question`（题干）。**同 `story_id` 不同 `story_version` 是不同 `story_key`，必须分开统计**；故事版本不存在（已被替换 / 删除）→ 该记录仍计入次数、得分与错题，但词数与题干降级为 `null` 并置 `partial: true`。
+
+### 3.2 时间与窗口（口径闭合）
+
+- `submitted_at` 由既有 `_now_iso()` 产出，固定 `+08:00` 偏移、秒级精度。
+- **有效时间** = 可被 `datetime.fromisoformat` 解析 **且** 带时区偏移（`tzinfo` 非空）。
+- **无效时间**（无法解析 / 无时区偏移 / 非字符串）：**不进入任何日期窗口统计**——不计入 `overview.attempts`、得分、故事明细、错题、每日趋势；只计入 `overview.undated_attempts`，且该计数统计**该 child 的全部无效时间记录，不受 `days` 窗口影响**。报告与前端必须明确说明这一点，**绝不猜测记录日期**。
+- 窗口：基准 `now`（`+08:00`）。`days` 缺省 → 不设下界（`window.days: null`、`since: null`）；否则 `since = now - days 天`，记录计入窗口当且仅当有效时间且 `submitted_at >= since`。
+- `until = now` 仅作回显；有效时间但**晚于 `until`** 的记录（时钟异常）**仍计入**窗口统计与趋势，并单列 `overview.future_attempts` 暴露，不静默丢弃。
+
+### 3.3 聚合口径
+
+- `overview.attempts` = 窗口内**有效时间**记录条数；`correct = Σscore`；`total = Σtotal`；`accuracy = correct / total`，`total = 0` 时为 `null`（不写 0%，不猜）。
+- `stories_read` = 窗口内去重 `story_key` 数（无故事键的记录不计入）。
+- `words_read` = 窗口内**去重 `story_key`** 的故事 `word_count` 之和（**同一 `story_key` 重读只计一次**；同 `story_id` 不同版本分别计）；任一故事元信息缺失或存在无故事键记录 → `words_read: null` 且 `partial: true`。
+- `last_submitted_at` = 窗口内有效时间最大值；无则 `null`。
+- `overview.unkeyed_attempts` = 窗口内有效时间但**无法得到 `story_key`** 的记录数（计入次数与得分，不计入故事明细与词数）。
+- **故事明细**（按 `story_key` 分组，窗口内有效时间记录）：
+  - `attempts` = 该键记录数
+  - `best_score` = `max(score)`
+  - `last_score` = **最新一条**（`submitted_at` 升序最后一条）的 `score`
+  - `total` = 最新一条的 `total`
+  - `first_submitted_at` / `last_submitted_at` = 最早 / 最晚有效时间
+  - `story_title` / `scene_id` / `word_count` = 记录快照优先，缺失用故事元信息补，仍缺失为 `null`
+  - 排序：按 `last_submitted_at` 倒序
+- **错题清单**（只做事实展示，不推断薄弱点、不推荐训练、不生成建议）：窗口内有效时间记录中 `results[].is_correct = false` 的条目，按 `(story_key, question_id)` 聚合（无故事键的记录按 `(null, question_id)` 单独成组、不与有键记录合并）：
+  - `wrong_count` = 该键下 `is_correct = false` 条数
+  - `answered_count` = 该键下该 `question_id` 的全部作答条数（含答对）
+  - `question_text` = 对应故事版本的题干；缺失为 `null`
+  - `last_selected_option` / `correct_option` = 最新一条的选项（来自记录 `results`）
+  - 排序：`wrong_count` 倒序，其次 `answered_count` 倒序
+- **每日趋势** `daily[]`：按有效时间的日期部分（`+08:00`）聚合 `{date, attempts, correct, total}`，按 `date` 升序。
+
+### 3.4 查词与句子讲解（讲解缓存派生）
+
+- 只读解析 `reading_explain_cache.json`，在 `reading_report.py` 内实现**与 B1 缓存外层结构一致的严格校验**：`schema_version` 必须等于 B1 的 `CACHE_SCHEMA_VERSION`（且排除 `bool`）、`entries` 必须是 dict、每个键必须是 str、每个值必须是 dict。任一不符 → 视为**缓存损坏**。
+- **缓存损坏 → 只降级 `explain` 段**：`{"available": false, "reason": "explain_cache_corrupt", "word_lookups": null, "sentence_explains": null, "top_words": null, "ignored_keys": null}`，其余报告段正常返回；**必须暴露损坏状态，不得把损坏伪装成零查词**；**原缓存文件字节不变**；不改变 B1 自身「损坏即拒绝读写、不覆盖」的行为。
+- **缓存文件不存在**是正常态：`available: true`，各计数为 0。
+- 键约定（与 B1 写入一致）：`w:<child_id>:<story_id>:<version>:<idx>:<word>`、`s:<child_id>:<story_id>:<version>:<idx>`。解析方式：先按**精确前缀** `w:{child_id}:` / `s:{child_id}:` 过滤（**只统计请求 `child_id`，绝不泄漏其他 child 的条目**），再从右侧切分（`rsplit(":", 3)`），因此 `story_id` 内含冒号也不误判。
+- `word_lookups` = 该 child 的 `w:` 条目数（**按缓存键计，同一词在不同故事 / 不同位置分别计**）；`sentence_explains` = `s:` 条目数。
+- `top_words` = 按**标准化 word**（键末段，去首尾空白后 `casefold()`，与 B1 写入时的 `surface.casefold()` 口径一致）聚合的词频 Top N，默认 5、上限 20；`count` 为该词出现的缓存键条目数；按 `count` 倒序、词升序。
+- 前缀属于该 child 但**格式不符约定**的键：不计入统计，单列 `ignored_keys` 暴露（不静默丢弃）。
+- **缓存无时间戳 → 只能给累计值，不受 `days` 窗口影响、不进趋势**；响应 `note` 与前端都必须如实标注。
+
+### 3.5 星星与 profile
+
+- `profile` 段直接取 `reading_profile.build_view()`（与首页**同源**）：`avatar_id` / `theme_id` / `companion_id` / `stars` / `star_rule`。
+- `stars` 是**累计值，不受窗口影响**；profile 文件损坏 → 500 `profile_corrupt`（沿用 G 行为，不静默）。
 
 ## 4. API 契约
 
 `GET /api/reading/report?child_id=default&days=30`
 
-- `days` 可选：整数 1..365；缺省 = 全部（`window.days: null`）。非法（0、负数、非整数、超范围、布尔、字符串、重复参数）→ 400 `invalid_request`。
-- 窗口：以服务器当前时间（`+08:00`）为基准，`submitted_at >= now - days 天`；缺省不设下界。响应回显 `window: {days, since, until}`，`since` 为 `null` 表示全部。
+- `days` 可选：整数 **1..365**（排除 `bool`、拒绝字符串 / 浮点 / 0 / 负数 / 超范围 / 重复参数）；缺省 = 全部。非法 → 400 `invalid_request`。
 - 未知但合法的 `child_id` → 返回**空报告**（各项 0 / `null`），不 404、**不创建任何文件**；响应 `child_id` 保持请求值。
 - `GET` 只读：不创建、不修改 `reading_progress.json` / `reading_profile.json` / `reading_explain_cache.json` / `reading_stories.json` 任何字节。
-- 错误：400 `invalid_request`；500 `records_corrupt`；500 `explain_cache_corrupt`（或按 §9 裁定降级）；500 `internal_error`（故事文件损坏）。
-- 响应示例（结构示意）：
+- 错误：400 `invalid_request`；500 `records_corrupt`；500 `profile_corrupt`；500 `internal_error`（故事文件损坏）。**讲解缓存损坏不产生 500**（见 §3.4）。
+- 响应结构（示意）：
 
 ```json
 {
   "ok": true,
   "child_id": "default",
   "window": {"days": 30, "since": "2026-11-24T19:00:00+08:00", "until": "2026-12-24T19:00:00+08:00"},
+  "notes": {
+    "undated": "时间无效的记录不计入任何窗口统计，单列在 undated_attempts，且不受 days 影响",
+    "explain": "查词与讲解为累计值，缓存无时间信息，不受 days 影响",
+    "stars": "星星为累计值，不受 days 影响"
+  },
   "profile": {"avatar_id": "scholar_1", "theme_id": "paper", "companion_id": "owl", "stars": 12, "star_rule": "每答对 1 题得 1 颗星"},
   "overview": {
     "attempts": 9, "correct": 21, "total": 27, "accuracy": 0.7778,
     "stories_read": 4, "words_read": 512, "partial": false,
     "last_submitted_at": "2026-12-24T18:40:00+08:00",
-    "undated_attempts": 0
+    "undated_attempts": 1, "unkeyed_attempts": 0, "future_attempts": 0
   },
   "daily": [{"date": "2026-12-24", "attempts": 2, "correct": 5, "total": 6}],
-  "stories": [{"story_key": "s1#v1", "story_title": "…", "scene_id": "…", "attempts": 3, "best_score": 3, "total": 3, "last_score": 2, "first_submitted_at": "…", "last_submitted_at": "…", "word_count": 128}],
-  "wrong_questions": [{"story_key": "s1#v1", "question_id": "q2", "question_text": "…", "wrong_count": 2, "answered_count": 3}],
-  "explain": {"available": true, "note": "累计值，缓存无时间信息", "word_lookups": 14, "sentence_explains": 5, "top_words": [{"word": "orchard", "count": 3}]}
+  "stories": [{"story_key": "s1#v1", "story_title": "…", "scene_id": "…", "attempts": 3, "best_score": 3, "last_score": 2, "total": 3, "first_submitted_at": "…", "last_submitted_at": "…", "word_count": 128}],
+  "wrong_questions": [{"story_key": "s1#v1", "question_id": "q2", "question_text": "…", "wrong_count": 2, "answered_count": 3, "last_selected_option": "B", "correct_option": "A"}],
+  "explain": {"available": true, "reason": "", "note": "累计值，缓存无时间信息", "word_lookups": 14, "sentence_explains": 5, "top_words": [{"word": "orchard", "count": 3}], "ignored_keys": 0}
 }
 ```
 
@@ -85,9 +137,11 @@
 ## 5. 前端
 
 - 首页新增「家长报告」入口按钮，打开报告视图（同一 SPA，**不新增页面文件、不新增外部资源**）。
-- 报告视图：概览卡（阅读次数 / 正确率 / 故事数 / 词数 / ⭐ 星星 / 最近阅读）+ 每日趋势（**纯 CSS 柱状，零图表库**）+ 故事明细表 + 错题清单 + 查词与讲解统计（明确标注「累计，无时间信息」）。
-- 窗口切换：全部 / 近 7 天 / 近 30 天 三个按钮（**不得新增 `<input type="radio">`**）。
-- 打印：追加 `@media print` 规则（隐藏入口与按钮、白底黑字），家长可直接打印当前报告；不做导出文件。
+- 报告视图：概览卡（阅读次数 / 正确率 / 故事数 / 词数 / ⭐ 星星 / 最近阅读）+ 每日趋势（**纯 CSS 柱状，零图表库**）+ 故事明细表 + 错题清单 + 查词与讲解统计。
+- 窗口切换：**只有「全部 / 近 7 天 / 近 30 天」三个按钮**（API 保留 1..365 灵活性，前端不开放任意天数；**不得新增 `<input type="radio">`**）。
+- 口径说明区：如实显示「时间无效的记录不计入窗口，单列计数」「查词为累计值、无时间信息」「星星为累计值」。
+- 讲解缓存损坏时：`explain` 区域显示「讲解缓存已损坏，查词统计暂不可用」提示，**不显示 0**。
+- **打印（纳入 F）**：只追加 `@media print` 规则——隐藏入口与操作按钮、白底黑字、表格不跨页断裂；**不做 PDF 导出、不引入打印库**。
 - 失败显示错误并可重试；报告加载**不阻塞**首页、阅读、答题与提交锁。
 - 硬约束（沿用 B1/G 经验）：加载期不得访问 `app`/`modeBadge`/`brandHome` 之外的 DOM id；`frontend_submit_lock_test.mjs` 必须仍 3/3；不新增任何外部资源请求。
 
@@ -95,39 +149,51 @@
 
 - 报告不新增任何持久化数据；不写日志文件；响应与日志脱敏，不含路径与密钥。
 
-## 7. 验收（拟定 14 项）
+## 7. 验收（19 项）
 
 | # | 验收项 |
 | --- | --- |
 | 01 | 空数据：全新 data_dir → 200，各项 0 / `null`，`undated_attempts` 为 0，且不创建任何文件 |
 | 02 | 聚合口径：构造固定 attempts（含同一故事重读）→ 次数 / 正确率 / 故事数 / **去重词数** 与手算一致 |
 | 03 | 窗口过滤：`days=7` 只含近 7 天、缺省全含、恰好等于 `since` 的记录计入 |
-| 04 | 非法 `days`（0 / 负 / 非整数 / 超范围 / 布尔 / 字符串）→ 400，且不写文件 |
+| 04 | 非法 `days`（0 / 负 / 非整数 / 超范围 / 布尔 / 字符串 / 重复参数）→ 400，且不写文件 |
 | 05 | 双 child 隔离：A 的报告不含 B 的任何记录、错题、查词、星星 |
 | 06 | 未知但合法 `child_id` → 空报告，不 404、不建文件，响应 `child_id` 为请求值 |
-| 07 | 记录损坏 / `score`·`total` 非法（缺失、布尔、负数、字符串、浮点）→ 500 `records_corrupt`，不静默计分 |
-| 08 | 讲解缓存损坏 → 按 §9 裁定行为（整份 500 或 `explain.available=false` 降级），其余段与所有文件不受影响 |
+| 07 | 记录损坏 / `score`·`total` 非法（缺失、布尔、负数、字符串、浮点）/ `results` 结构非法 → 500 `records_corrupt`，不静默计分 |
+| 08 | 讲解缓存损坏 → `explain.available=false` 且 `reason="explain_cache_corrupt"`、计数为 `null`（不是 0），其余段正常，**原缓存文件字节不变** |
 | 09 | 故事版本缺失（`story_key` 不在 stories）→ 仍 200，词数 / 题干降级为 `null` 且 `partial: true`，不崩 |
-| 10 | `submitted_at` 无法解析或无时区 → 不进趋势、计入 `undated_attempts` |
+| 10 | `submitted_at` 无法解析或无时区 → 不进每日趋势 |
 | 11 | 写边界：调用前后 data_dir 内全部文件字节不变 |
 | 12 | 星星与 `GET /api/reading/profile` 的 `stars` 完全一致（同源、跨窗口不变） |
-| 13 | 前端：报告视图渲染（Node vm 脚本断言关键结构与文本）+ 窗口切换 + 错误路径；无 radio；提交锁仍 3/3；无外部请求 |
+| 13 | 前端：报告视图渲染（Node vm 脚本断言关键结构与文本）+ 三档窗口切换 + 错误路径 + 缓存损坏提示；无 radio；提交锁仍 3/3；无外部请求；`@media print` 规则存在 |
 | 14 | 冻结哈希 + 回归：38 项不变、3 项记新哈希、2 项新增（落盘 `docs/phase2-f/frozen_hashes.json`）；回归 D2-5-2、D2-5-3、提交锁、D2-5-4、D2-4 离线、**B1 13 项**、**G 15 项** |
+| 15 | **无效时间戳的窗口口径**：无效时间记录不进入任何日期窗口统计（次数 / 得分 / 故事 / 错题 / 趋势均不含），`undated_attempts` 统计该 child **全部**无效时间记录且**不受 `days` 影响**（`days=7` 与缺省下该值相同） |
+| 16 | **故事聚合边界**：同 `story_id` 不同 `story_version` 按不同 `story_key` 分开统计；同一 `story_key` 重读词数只计一次；`best_score` / `last_score` / `total` 规则用多次作答数据验证 |
+| 17 | **讲解缓存专项**：分别验证缓存正常、文件不存在、JSON 损坏、`schema_version` 错误、`entries` 类型错误、**其他孩子缓存键混入**；损坏只降级 `explain` 段且原文件字节不变 |
+| 18 | **查词统计口径**：同一词在不同故事 / 不同位置按缓存键分别计条目数；`top_words` 按标准化 word 聚合；**不泄漏其他 `child_id` 的条目** |
+| 19 | **规模测试**：构造 1000 条 attempts，聚合结果与手算一致、接口正常返回；**记录实际耗时即可，不设固定耗时门槛** |
 
 ## 8. 开工顺序（后端先行）
 
 1. `reading_report.py` + 单元级自测（口径与边界）
 2. `reading_server.py` 一个 GET 路由
-3. 后端黑盒验收（01–12）
-4. 前端（入口 / 报告视图 / 打印样式）
-5. 14 项验收 + 全部回归 → 提交新固定 SHA 送审
+3. 后端黑盒验收（01–12、15–19）
+4. 前端（入口 / 报告视图 / 口径说明 / 打印样式）
+5. 19 项验收 + 全部回归 → 提交新固定 SHA 送审
 
-## 9. 需 GPT 裁定的问题
+## 9. GPT 对 v1 的裁定结果（v2 已逐条落实）
 
-1. **讲解缓存损坏**：整份报告 500 `explain_cache_corrupt`，还是 `explain` 段降级为 `{"available": false, "reason": "explain_cache_corrupt"}`、其余段正常？我倾向**降级**——报告是家长高频查看页，缓存损坏不应挡住阅读统计；但这与项目「损坏即报错、不静默」的原则有张力，需要你定。
-2. **讲解缓存读取方式**：`reading_report.py` 自行只读解析并做同等严格校验（**不改 B1 冻结文件**），还是给 `ExplainCache` 增加只读方法（需改 B1 文件、重新授权）？我倾向前者。
-3. **窗口参数**：`days`（1..365，缺省全部）是否合适？是否改为 `7d / 30d / all` 三档枚举，避免任意整数带来的边界负担？
-4. **错题清单归属**：F 只做事实展示（错几次 / 共几次 / 题干），不做归因与推荐——是否同意把「归因与补弱」整体留给 E？
-5. **规则标签**：是否允许 3 个中性的确定性标签（如「近 7 天未阅读」「正确率低于 60%」「查词集中在 3 个词」）？我倾向只做事实标签、不做评价性措辞；也可以完全不做。
-6. **验收项数**：14 项是否够？是否需要补「1000 条 attempts 的性能上限」或「并发 GET 报告」项？
-7. **打印样式**：是否纳入 F，还是留到 D 家长工作台？
+1. 讲解缓存损坏 → **降级，不让整份报告 500**：`explain.available=false`、`reason="explain_cache_corrupt"`，其余段正常；必须暴露损坏状态，不得伪装成零查词；F 的降级只适用于报告读取，不改变 B1 行为。→ 已写入 §3.4、§4、§7（08、17）。
+2. 缓存读取方式 → **自行只读解析，不改 B1 文件**：在 `reading_report.py` 内实现与 B1 外层结构一致的严格校验；不得修改 `reading_explain.py` 或缓存文件。→ §1、§3.4。
+3. 窗口参数 → **保留 `days` 整数 1..365、缺省全部**；前端只提供全部 / 7 天 / 30 天三个入口。→ §4、§5。
+4. 错题清单 → **只做事实展示，归因留给 E**：不推断薄弱点、不推荐训练、不生成建议。→ §3.3。
+5. 规则标签 → **F 阶段不做**。→ §1。
+6. 验收项数 → 14 项基本够，**必须补 5 项**（现共 19 项）。→ §7（15–19）。
+7. 打印样式 → **纳入 F**，只做 `@media print`，不做 PDF 导出、不引入打印库。→ §5、§7（13）。
+8. 设计文字修正 → 明确 `list_attempts()` 返回持久化记录、`attempt_view()` 才是记录 + 故事版本的组合视图；F 必须写清直接读取哪些持久化字段、如何定位故事版本，**不得重新判分或重新生成结果**。→ §3.1。
+9. 授权状态 → **v1 暂不授权实现**；本 v2 复审通过后即可开工。
+
+## 10. 修订记录
+
+- v1（2026-12-24，固定 SHA `be2e5f3134acc6840b707f4548f8800e160c9674`）：候选设计稿。GPT 裁定「设计方向通过，v1 暂不授权实现」，指出统计口径尚未闭合（尤其无效时间戳如何参与窗口统计、报告字段如何映射现有 attempt 结构），并给出 8 条裁定 + 5 项必补验收。
+- v2（本次）：只改设计稿，未写任何实现代码——①§3.1 新增持久化字段映射表与故事版本定位规则，明确不重新判分、不重新生成结果；②§3.2 闭合时间与窗口口径（无效时间不进任何窗口统计、`undated_attempts` 不受 `days` 影响、晚于 `until` 的记录仍计入并单列 `future_attempts`）；③§3.3 补齐故事聚合边界（同 `story_id` 不同版本分开、重读词数只计一次、`best_score` / `last_score` / `total` 定义、无故事键记录单列 `unkeyed_attempts`）与错题聚合规则；④§3.4 写死讲解缓存的严格校验、降级契约、键解析与 Top N 标准化口径、`ignored_keys` 暴露；⑤§4 响应结构补 `notes` / `unkeyed_attempts` / `future_attempts` / `explain.reason`；⑥§5 前端三档窗口、口径说明、缓存损坏提示、`@media print`；⑦§7 验收由 14 项扩为 19 项。
