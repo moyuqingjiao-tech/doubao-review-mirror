@@ -1,6 +1,6 @@
-# 第二阶段 A 设计稿（v2）：家长资料导入 —— 文本类资料导入与审核数据层
+# 第二阶段 A 设计稿（v3）：家长资料导入 —— 文本类资料导入与审核数据层
 
-- 状态：v2 已按 GPT 对 v1 的裁定修订（4 项必改 + 7 项开放问题裁定），待 GPT 复审授权（设计稿，不写实现代码）
+- 状态：v3 已按 GPT 对 v2 的裁定修订（3 项必改），待 GPT 复审授权（设计稿，不写实现代码）
 - 冻结基线：F 已正式冻结，固定镜像 SHA `552c8187c122e49c0fedd8ceedec16fc5106b814`；私仓提交 `f20127f`
 - A 基线 = F 冻结清单 43 项（38 不变 + 3 修改 + 2 新增，见 `docs/phase2-f/frozen_hashes.json`）
 - 本阶段定位：GPT 裁定总路线中「F 学习报告 → **A 家长资料导入** → D 家长工作台 → C 听力 → E 诊断补弱 → H 小程序」的一环；A 与 D 合并为家长工作台，A 负责数据层与 API，D 负责界面
@@ -100,7 +100,8 @@
    - 词部分规范化后不匹配 `^[a-z]+$` → `skipped` / `invalid_word`；不得接受阶段1 `kb.add_words()` 会拒绝的撇号词或连字符词；词部分原文写入 `word_raw`，`word` 保持 null。
 5. 不做词形还原、不做拼写纠错、不猜词性、不翻译、不跨行合并句子。
 6. 普通文本不额外识别通用表头，判定保持与阶段1 `kb.import_word_text()` 一致；CSV 模式可单独识别首条表头记录并标记为 `skipped/header`。
-7. CSV（`format=csv`）：用标准库 `csv` 解析引号与分隔符；第 1 列为词、第 2 列为释义、第 3 列（若有）作 `meaning` 之后的补充并入 `alt_meanings`；每条 item 的 `line_no` 必须是该 CSV 记录在原文中的**起始物理行号**，跨行引号记录按起始行计。解析异常 → 400 `invalid_request`。
+   - CSV 表头只检查**第一条非空记录**；只有其前两列（去除首尾空白、忽略大小写）分别属于以下词汇时才认定为表头：第一列 `word` / `vocabulary` / `单词` / `词汇`；第二列 `meaning` / `definition` / `释义` / `中文`。不满足上述条件时，按普通 CSV 数据记录处理，**不猜测表头**。
+7. CSV（`format=csv`）：用标准库 `csv` 解析引号与分隔符；第 1 列为词、第 2 列为释义；**第 3 列（若有）仅表示该单词的另一种释义，追加到 `alt_meanings`，并置 `conflict=true`；不接受将备注、例句或其他非释义内容放入该列。A1 暂不支持 CSV 独立备注列。** 每条 item 的 `line_no` 必须是该 CSV 记录在原文中的**起始物理行号**，跨行引号记录按起始行计。解析异常 → 400 `invalid_request`。
 
 ### 5.1 同 import 内去重
 
@@ -126,7 +127,9 @@
 
 ### 7.1 状态机
 
-`pending → approved` ✅；`pending → rejected` ✅；`approved`/`rejected` 为**终态**（重复同状态幂等，状态与 `reviewed_at` 不变；跨终态转换一律 409 `import_state_conflict`，不写文件）。终态不可撤销，如需改判由家长重新导入（§10 问题④）。
+`pending → approved` ✅；`pending → rejected` ✅；`approved`/`rejected` 为**终态**（重复同状态幂等，状态与 `reviewed_at` 不变；跨终态转换一律 409 `import_state_conflict`，不写文件）。
+
+终态不可撤销。同一 (child_id, filename, format, content) 再次导入仍命中原 import_id，不会重置审核状态。如需重新审核，家长必须以不同 filename 或不同 content 创建新的 import；原 import 的审核记录保留。不得通过重复导入重置终态。
 
 ### 7.2 导出候选（不写 KB、不写 pending）
 
@@ -189,7 +192,7 @@
 | ① | 「家长确认后进正式档案」的落点 | **只导出候选**：A1 不写 KB、不写 pending；正式入库属独立数据架构决策，不在本轮顺手实现 | §3/§7.2 保持零侵入，导出文件标 `not_kb_written`/`not_pending_written` |
 | ② | 是否给 pending 增加 `source_type=parent_import` | **本轮不增加**：不解冻 `reading.py`、`reading_pending.py`，待后续确定候选导入 KB/pending 的映射方式再处理 | §3 保持不改这两个文件 |
 | ③ | 整句行是否保留为 `sentence` 草稿 | **保留**，但必须与词条分开：**不得进入本轮词汇候选导出，也不得自动进入阅读素材库** | §5 判为 `sentence`；§7.2 导出只含 `kind=word`；§4.2 增加 `word_raw` 字段承载未通过校验的词部分，`word` 仅 `kind=word` 非 null |
-| ④ | 审核终态是否可撤销 | **不可撤销**：`approved`、`rejected` 均为终态，跨终态修改返回 409；改判需重新导入 | §7.1 状态机与 A10 验收 |
+| ④ | 审核终态是否可撤销 | **不可撤销**：`approved`、`rejected` 均为终态，跨终态修改返回 409；如需重新审核，必须创建新的 import；相同 filename、format、content 的重复导入保持幂等，不重置终态 | §7.1 状态机与 A10 验收 |
 | ⑤ | A 是否做前端 | **不做**：A 只负责数据层与 API，界面由 D 家长工作台统一实现 | §3 不改前端 |
 | ⑥ | A2（xlsx/docx）是否本轮顺带 | **不做**：A1 先独立完成设计→实现→验收→冻结，不扩展解析依赖与文件格式 | §2 分档路线 |
 | ⑦ | 两份解析实现是否接受 | **有条件接受**：A 必须保留 provenance 且不得调用 KB 写接口；可独立实现解析，但必须用对照验收防止规则漂移 | §5 判定逐条对齐 + A18 对照验收 |
@@ -210,7 +213,7 @@
 | 编号 | 场景 | 必须满足 |
 |---|---|---|
 | A01 | 纯文本词表导入 | 201；items 含 word/meaning/sources；`line_no` 与原文一致；`content_sha256` 正确；不写 KB/pending/stories/progress/profile |
-| A02 | CSV 导入（含引号与逗号） | 正确切分；`format=csv`；表头行 → `skipped/header`；引号跨物理行的记录及后续记录 `line_no` 均为正确的起始物理行号 |
+| A02 | CSV 导入（含引号与逗号） | 正确切分；`format=csv`；表头行 → `skipped/header`；引号跨物理行的记录及后续记录 `line_no` 均为正确的起始物理行号；**另含一个无表头 CSV 样例，确认第一条真实数据不会被误判为表头** |
 | A03 | 同 (child, filename, format, content) 重复导入 | 同 format 幂等：`created:false`、同 `import_id`、items 不翻倍；相同 child/filename/content 但 format 不同时不得错误命中同一 import |
 | A04 | 同 import 内同词多行 | 合并为一条；`sources` 多条且按行号升序；释义不同 → `alt_meanings` + `conflict:true` |
 | A05 | 疑似拆词 / 页码 / 标题 / 非法词 | 分别落 `needs_review/suspected_split_word`、`skipped/page_number`、`skipped/header`、`skipped/invalid_word`；普通文本分类与阶段1一致；撇号词、连字符词按阶段1规则拒绝；不擅自补全 |
@@ -250,3 +253,4 @@
 
 - v1（2026-12-24）：首版。范围限定 A1；提出 7 个待裁定问题；明确零侵入（不写 KB、不写 pending、不改前端）。
 - v2（2026-12-24）：按 GPT 对 v1 的裁定修订。落实四项必改（词条正则改 `^[a-z]+$` 并去掉普通文本通用表头识别、幂等 ID 纳入 `format`、导出默认路径按 child_id 隔离、CSV `line_no` 明确为起始物理行号）；七项开放问题按裁定落定（①只导出候选 ②不加 `parent_import` ③保留 `sentence` 但不入候选导出 ④终态不可撤销 ⑤不做前端 ⑥不做 A2 ⑦两份解析实现有条件接受＋对照验收）；新增 `word_raw` 字段承载未通过校验的词部分，`word` 仅 `kind=word` 非 null；`reason` 去掉不再使用的 `sentence_like`。GPT 的 unified diff 因 `@@` 无行号无法 `git apply`（干跑 EXIT=1），已按其逐条给定的替换文本精确落地，语义未改（详见 §10.1 说明）。
+- v3（2026-12-24）：按 GPT 对 v2 的裁定修订，只改本设计稿，验收仍为 20 项、仅扩展 A02。落实三项必改：①§7.1 与 §10④ 闭合「终态不可撤销 vs 幂等导入」的矛盾——同 (child_id, filename, format, content) 再次导入仍命中原 `import_id` 且**不重置审核状态**，重新审核必须以不同 filename 或不同 content 创建新 import，原 import 审核记录保留；②§5.7 明确 CSV 第 3 列语义——仅表示另一种释义，追加 `alt_meanings` 并置 `conflict=true`，不接受备注/例句等非释义内容，A1 不支持 CSV 独立备注列；③§5.6 补充 CSV 表头识别规则——只检查第一条非空记录，且前两列须分别属于 `word/vocabulary/单词/词汇` 与 `meaning/definition/释义/中文`（去首尾空白、忽略大小写），否则按普通数据记录处理、不猜测表头；A02 增加无表头 CSV 样例断言。GPT 同时确认接受 `word_raw`、删除 `sentence_like`、A18 阶段1对照、20 项验收数量与 43 项基线（42 不变、仅改 `reading_server.py`）。
