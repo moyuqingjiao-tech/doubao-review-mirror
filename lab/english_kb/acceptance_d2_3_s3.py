@@ -251,6 +251,88 @@ def s3_09_engine_corrupt_log_blocks_failure_append():
     return "T10/T17 失败日志损坏时引擎失败路径拒绝追加，原损坏文件字节不变，故事库不产生"
 
 
+def s3_10_append_handles_missing_trailing_newline():
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "failed_attempts.jsonl"
+        old = {"type": "failed_generation", "failure_id": "old-1", "attempts": [], "created_at": TS}
+        old_text = json.dumps(old, ensure_ascii=False)  # 故意不带末尾换行
+        p.write_text(old_text, encoding="utf-8")
+        old_bytes = p.read_bytes()
+        assert not old_bytes.endswith(b"\n")
+        new = {"type": "failed_generation", "failure_id": "new-1", "attempts": [], "created_at": TS2}
+        rp.append_failed_attempt(p, new)
+        after = p.read_bytes()
+        expected_suffix = ("\n" + json.dumps(new, ensure_ascii=False) + "\n").encode("utf-8")
+        assert after == old_bytes + expected_suffix, "旧字节前缀必须完整保留且只补一个换行分隔符"
+        recs = rp.read_failed_attempts(p)
+        assert [r["failure_id"] for r in recs] == ["old-1", "new-1"]
+        # 空文件：直接写单条，不额外加空行
+        q = Path(d) / "empty.jsonl"
+        q.write_bytes(b"")
+        rp.append_failed_attempt(q, new)
+        assert q.read_bytes() == (json.dumps(new, ensure_ascii=False) + "\n").encode("utf-8")
+        assert len(rp.read_failed_attempts(q)) == 1
+        # 已有末尾换行：不额外加空行
+        before = q.read_bytes()
+        third = {"type": "failed_generation", "failure_id": "third", "attempts": []}
+        rp.append_failed_attempt(q, third)
+        assert q.read_bytes() == before + (json.dumps(third, ensure_ascii=False) + "\n").encode("utf-8")
+        assert [r["failure_id"] for r in rp.read_failed_attempts(q)] == ["new-1", "third"]
+    return "S3-R1 旧日志末尾无换行时先补一个分隔符再追加，旧字节前缀完整保留；空文件/已有换行不多加空行；追加后可正常读取"
+
+
+def s3_11_pure_grammar_errors_ignored_and_mixed_collected():
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "reading_pending_words.json"
+        st = rp.PendingWordStore(path=p)
+        # 先放一条已有记录用于验证纯语法错误完全不写文件
+        st.collect_from_validation(SCENE, "s1", 1, "story", "The emperor smiled.", [{"word": "emperor"}], now=TS)
+        before = p.read_bytes()
+        pure_grammar = {
+            "scene_id": SCENE, "story_id": "sf", "attempts": [{"attempt": 0, "ok": False, "errors": [
+                {"kind": "question_boundary", "location": "question_1_question", "text": "Where is he?",
+                 "grammar_flags": [{"feature": "tense", "label": "时态", "evidence": ["Where is he?"]}]},
+                {"kind": "option_boundary", "location": "question_1_option_1", "text": "He go home.",
+                 "grammar_flags": [{"feature": "tense", "label": "时态", "evidence": ["He go home."]}]},
+                {"kind": "answer_option_boundary", "location": "question_1_correct_option", "text": "She go home.",
+                 "grammar_flags": [{"feature": "tense", "label": "时态", "evidence": ["She go home."]}]},
+                {"kind": "grammar_flags", "location": "story", "text": "He go home.",
+                 "grammar_flags": [{"feature": "tense", "label": "时态", "evidence": ["He go home."]}]},
+            ]}],
+        }
+        assert st.collect_from_failed_record(pure_grammar, now=TS2) == []
+        assert p.read_bytes() == before, "纯语法错误不应报错也不应改写 pending 文件"
+        # 混合：同一错误既有 grammar_flags 又有合法 unknown_words -> 只收未知词，不收语法标记
+        mixed = {
+            "scene_id": SCENE, "story_id": "sf", "attempts": [{"attempt": 0, "ok": False, "errors": [
+                {"kind": "question_boundary", "text": "Where is the dragon?", "grammar_flags": [{"feature": "tense"}],
+                 "unknown_words": [{"word": "dragon", "sentence": "Where is the dragon?"}]},
+                {"kind": "option_boundary", "text": "The castle is big.", "grammar_flags": [{"feature": "tense"}],
+                 "unknown_words": [{"word": "castle", "sentence": "The castle is big."}]},
+                {"kind": "answer_option_boundary", "text": "He is a general.", "grammar_flags": [{"feature": "tense"}],
+                 "unknown_words": [{"word": "general", "sentence": "He is a general."}]},
+            ]}],
+        }
+        st.collect_from_failed_record(mixed, now=TS2)
+        words = st.load()["words"]
+        assert set(words) == {f"{SCENE}:emperor", f"{SCENE}:dragon", f"{SCENE}:castle", f"{SCENE}:general"}
+        assert words[f"{SCENE}:dragon"]["source_type"] == "failed_draft_question"
+        assert words[f"{SCENE}:castle"]["source_type"] == "failed_draft_option"
+        assert words[f"{SCENE}:general"]["source_type"] == "failed_draft_option"
+        # 格式错误的 unknown_words 条目仍抛错且文件字节不变
+        before2 = p.read_bytes()
+        malformed = {"scene_id": SCENE, "story_id": "sf", "attempts": [{"errors": [
+            {"kind": "option_boundary", "text": "The castle is big.", "unknown_words": [{"word": "castle"}]}
+        ]}]}
+        try:
+            st.collect_from_failed_record(malformed, now=TS2)
+            raise AssertionError("格式错误的 unknown_words 条目未被拒绝")
+        except reading.ReadingDataError:
+            pass
+        assert p.read_bytes() == before2
+    return "S3-R2 题干/普通选项/正确答案选项纯 grammar_flags 错误忽略不报错不改文件；混合错误只收有效 unknown_words；坏条目仍整批拒绝不落盘"
+
+
 TESTS = [
     ("D2-3-S3-01 导出筛选/字段/hash", s3_01_export_only_approved_for_kb),
     ("D2-3-S3-02 重复导出幂等与排序", s3_02_repeat_export_idempotent_and_sorting),
@@ -261,6 +343,8 @@ TESTS = [
     ("D2-3-S3-07 引擎三轮失败与pending收集", s3_07_engine_three_failures_with_pending_store),
     ("D2-3-S3-08 成功发布不写pending", s3_08_engine_success_does_not_write_pending),
     ("D2-3-S3-09 损坏日志阻断引擎失败追加", s3_09_engine_corrupt_log_blocks_failure_append),
+    ("D2-3-S3-10 JSONL追加补齐分隔符（S3-R1）", s3_10_append_handles_missing_trailing_newline),
+    ("D2-3-S3-11 纯语法错误忽略与混合错误（S3-R2）", s3_11_pure_grammar_errors_ignored_and_mixed_collected),
 ]
 
 

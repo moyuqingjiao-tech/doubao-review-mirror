@@ -237,12 +237,16 @@ class PendingWordStore:
                 src_type = FAILED_ERROR_KIND_TO_SOURCE.get(kind) if isinstance(kind, str) else None
                 if src_type is None:
                     continue  # 纯语法/结构/词数/schema 等错误不得当作新词
-                raw_text = err.get("text")
                 unknown = err.get("unknown_words")
-                if not isinstance(raw_text, str) or not raw_text.strip():
-                    raise PendingStoreError(f"错误 {kind!r} 缺少有效原始 text，拒绝收集")
+                if unknown is None:
+                    continue  # 仅有 grammar_flags 等、无 unknown_words：忽略，不报错
                 if not isinstance(unknown, list):
                     raise PendingStoreError(f"错误 {kind!r} 的 unknown_words 必须是列表")
+                if not unknown:
+                    continue
+                raw_text = err.get("text")
+                if not isinstance(raw_text, str) or not raw_text.strip():
+                    raise PendingStoreError(f"错误 {kind!r} 缺少有效原始 text，拒绝收集")
                 for item in unknown:
                     if not isinstance(item, dict):
                         raise PendingStoreError(f"错误 {kind!r} 的 unknown_words 条目必须是对象")
@@ -431,7 +435,14 @@ def append_failed_attempt(path, record: dict) -> None:
             read_failed_attempts(p)  # 损坏行直接抛错，不改原文件
         line = json.dumps(record, ensure_ascii=False) + "\n"
         p.parent.mkdir(parents=True, exist_ok=True)
+        need_separator = False
+        if p.exists() and p.stat().st_size > 0:
+            with p.open("rb") as rf:
+                rf.seek(-1, 2)
+                need_separator = rf.read(1) != b"\n"
         with p.open("a", encoding="utf-8", newline="\n") as f:
+            if need_separator:
+                f.write("\n")
             f.write(line)
             f.flush()
             os.fsync(f.fileno())
