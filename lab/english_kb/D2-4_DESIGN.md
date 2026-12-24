@@ -35,7 +35,7 @@ class LLMProvider(Protocol):
 
 ### 2.2 首个真实适配器
 
-首个实现采用 **OpenAI 兼容 Chat Completions 协议** 的 HTTP 适配器 `OpenAICompatibleProvider`（标准库 `urllib.request` 实现，不新增第三方依赖）：
+首个实现采用 **OpenAI 兼容 Chat Completions 协议** 的 HTTP 适配器 `OpenAICompatibleProvider`（标准库 `socket`/`ssl`/`selectors` 非阻塞受控 HTTP 实现，不新增第三方依赖；原因见 2.3 节严格墙钟约束）：
 
 - 配置项：`model`、`api_url`（完整 chat/completions 地址或 base_url，最终统一拼接为完整 URL）、`api_key_env`（默认 `READING_LLM_API_KEY`）、`timeout_seconds`、`total_timeout_seconds`、`max_transport_retries`、`temperature`、`max_output_tokens`。
 - 读取密钥：优先读取环境变量 `api_key_env`；只保存在实例内存中，不打印、不 `repr`、不落盘。
@@ -62,7 +62,13 @@ class GenerationContext:
 - **贯穿范围**：同一上下文贯穿初稿、全部内容重写、每轮传输重试、退避等待和响应体读取全过程；内容重写不会重置 deadline，也不会重新获得 9 次预算。
 - **每次 HTTP 请求前检查**：在锁内调用 `check_and_consume_budget()`：`remaining = deadline_monotonic - time.monotonic()`；若 `remaining <= 0` 立即抛 `LLMTransportError`（结构化 `error_code=deadline_exceeded`）；若 `requests_used >= max_http_requests` 立即抛 `LLMTransportError`（`error_code=request_budget_exhausted`）；两项都通过后才 `requests_used += 1`。预算在请求发出前扣减，失败重试同样消耗预算。
 - **超时取值**：单次 socket 超时取 `min(timeout_seconds, remaining)`；每次重试/读取前重新计算 `remaining`，不得使用超过剩余 deadline 的超时值。
-- **响应体读取阶段约束**：不能只依赖 `urllib.request.urlopen(timeout=...)` 的单次 socket timeout。实现用 `http.client`/`urllib` 响应流循环按小块读取（例如 64KB），**每次读取前**检查 `time.monotonic() >= deadline_monotonic` 立即关闭响应并抛 deadline 异常；并在可行处把底层 socket 超时同步缩短到 `remaining`；超时或 deadline 触发时立即关闭连接。若底层 socket 不支持动态改超时或 `settimeout` 抛 `OSError`/`ValueError`，**不得静默吞掉后继续无保护的阻塞读取**：将该情况按无法保证 deadline 处理，立即关闭响应/连接并抛 `LLMTransportError(deadline_exceeded)`；任何 deadline_exceeded、1MB 硬截断、解析异常路径都必须在 `finally`/上下文管理器中关闭 `response` 与底层连接，及时回收文件描述符。读取同时执行 1MB 字节硬截断（仅超限且 deadline 仍充足时标记为 `response_too_large`，不得误标 deadline）。
+- **响应体读取阶段严格墙钟约束（不可被慢速 trickle 重置）**：普通 socket timeout 只限制单次阻塞读的无数据等待时间，服务器每次在超时前发来一小块数据即可反复重置它；每块读取前检查一次 `time.monotonic()` 也不够，因为阻塞的 `recv()` 可能超过 deadline 才返回。因此**不把 socket timeout 当作严格墙钟护栏**，也不依赖 `urllib`/`http.client` 的阻塞读取来实现总 deadline。实现采用**标准库非阻塞读取 + 绝对 deadline 轮询**（不引入第三方依赖）：
+  1. 使用标准库 `socket` / `ssl` / `selectors`（或 `select.select`）实现受控 HTTP/HTTPS 读取：连接、TLS 握手、发送请求、读取状态行/响应头/响应体全部设为非阻塞，每轮 `select` 超时取 `min(remaining, 0.05s)` 这类小切片，**每轮循环开始都重新计算 `remaining = deadline_monotonic - time.monotonic()`**；`remaining <= 0` 立即关闭 socket/响应并抛 `LLMTransportError(error_code=deadline_exceeded)`。
+  2. 非阻塞 `recv()` 只取当前已到达的字节后立即返回，不等待凑满 64KB 或 Content-Length；因此即使服务器持续每 0.1s 发一小块、每块间隔都远小于 socket timeout，循环也能在 deadline 到达时精确中断。
+  3. 最小 HTTP/1.1 响应解析支持 HTTP(S)、状态行、响应头、Content-Length 和 chunked transfer encoding（按到达增量解码）；响应体按已读取字节累计，超过 1MB（含 chunked 解码后）立即关闭连接并抛 `LLMResponseFormatError(error_code=response_too_large)`；此分类优先于 deadline（若超限时 deadline 仍充足，不得标成 deadline_exceeded）。
+  4. DNS 解析前同样检查 deadline；解析通过 `socket.getaddrinfo` 完成，解析后立即重新检查 remaining，若已到期则不再建连、抛 deadline_exceeded（DNS 本身若阻塞超过 deadline，返回后的检查确保不会继续使用已过期预算）。
+  5. 所有路径（deadline、1MB、TLS 错误、解析错误、正常结束）都在 `finally` 中关闭 socket/响应/selector；TLS 握手与 `send` 也使用非阻塞轮询，不依赖 `settimeout` 动态修改（若实现中仍调用 `settimeout`，其失败按无法保证 deadline 处理，立即关闭并抛 deadline_exceeded，不得静默继续）。
+  6. 单次 `timeout_seconds` 作为单轮无进展/连接阶段的上限：非阻塞循环中若连续 `timeout_seconds` 无任何可读/可写进展则按传输超时处理；但无论如何总耗时不得超过 `total_timeout_seconds` deadline。
 - **退避等待约束**：等待前检查剩余时间，实际等待 `min(backoff, remaining)`；若 `remaining <= 0` 或退避后已无剩余时间，立即终止，不发下一次请求、不进下一内容轮。
 - **终止语义**：到达总 deadline 或请求预算耗尽即 `LLMTransportError`（结构化 `error_code`：`deadline_exceeded` / `request_budget_exhausted`），按第 5/8 节写带 `failure_id` 的失败日志（若可），不进入下一内容轮重写、不发布故事；若前面轮次已有有效超纲词证据，只收集这些既有证据。
 - **任务隔离**：`ContextVar` 的值按线程/异步任务隔离且每次 `generate_story` 重新 `set(token)` + `finally reset(token)`，不同 `generate_story` 调用（即使同一进程顺序或并发执行）不共享 deadline、不共享计数器。
@@ -162,8 +168,8 @@ class GenerationContext:
 
 ### 7.3 超时与资源保护
 
-- 每次 HTTP 请求的 socket 超时取 `min(timeout_seconds, remaining_deadline)`，而不是固定使用 `timeout_seconds`；总耗时由 `GenerationContext.deadline_monotonic` 强约束，覆盖建连、等待响应和响应体分段读取；超时异常统一转为 `LLMTransportError`；
-- 响应体 1 MB 上限在**流式读取阶段按字节硬截断**（逐块读取、每块前检查截止时间，读满 1MB 仍有后续即中止并抛 `LLMResponseFormatError`，`error_code=response_too_large`，不把整包先读进内存；deadline 到期抛 `LLMTransportError(deadline_exceeded)`）；若 `settimeout` 不可用或抛 `OSError`/`ValueError`，按无法保证 deadline 立即关闭响应/连接并抛 `LLMTransportError(deadline_exceeded)`，不静默继续；所有异常路径在 `finally` 关闭 response/socket；
+- 每次 HTTP 请求在连接/发送/读响应各阶段都以非阻塞轮询 + `min(remaining, 小切片)` 实现绝对 deadline 中断，见 2.3 节；普通 socket timeout 不能单独保证总墙钟上限，不采用阻塞 `urlopen` 读取响应体；
+- 响应体 1 MB 上限在**非阻塞增量读取阶段按字节硬截断**（逐块取已到达字节、每轮检查剩余 deadline；读满 1MB 仍有后续即中止并抛 `LLMResponseFormatError(error_code=response_too_large)`，不把整包先读进内存；deadline 到达抛 `LLMTransportError(deadline_exceeded)`）；所有异常路径在 `finally` 关闭 socket/response/selector；
 - 不使用流式输出（第一版简化实现，降低部分输出与失败恢复复杂度）。
 
 ## 8. 成本控制与请求日志
@@ -198,7 +204,8 @@ class GenerationContext:
 13. **全流程 deadline**：mock 每次响应/读取故意拖延，验证 `generate_story()` 总耗时受 `total_timeout_seconds` 约束（含响应体分段读取阶段），到期即终止、不进下一轮重写、不发布、写失败日志；
 14. **请求预算生命周期与任务隔离**：验证一次 `generate_story()` 跨初稿+重写+429/5xx 重试累计请求数不超过 9；预算耗尽不再发请求、不进下一内容轮；连续两次调用各自获得独立预算、互不串用，`ContextVar` 在 `finally` 复位；直接调用 Provider 不污染引擎上下文；
 15. **FakeLLM 兼容**：`FakeLLM(responses)` 两参数调用方式与 D2-2 全部 14 项测试保持不变，D2-4 不要求 FakeLLM 读取 deadline/上下文；
-15a. **并发/重入与失败兜底**：多线程并发调用验证 `check_and_consume_budget` 不超发、每任务独立预算；嵌套 `generation_context` 使用独立 token 互不误复位；mock `settimeout` 抛 `OSError` 时立即关闭连接抛 `deadline_exceeded` 而不是继续挂起；读流中途触发 1MB 且 remaining 充足时断言 `response_too_large` 而非 `deadline_exceeded`；
+15a. **并发/重入与失败兜底**：多线程并发调用验证 `check_and_consume_budget` 不超发、每任务独立预算；嵌套 `generation_context` 使用独立 token 互不误复位；mock 极端不支持非阻塞读取/模拟 `settimeout` 失败时立即关闭连接抛 `deadline_exceeded` 而不是继续挂起；读流中途触发 1MB 且 remaining 充足时断言 `response_too_large` 而非 `deadline_exceeded`；
+15b. **慢速持续发送严格墙钟测试**：mock 服务器每隔远小于 `timeout_seconds` 的间隔发送一小块响应数据（例如每 0.1s 发 10 字节），持续总时长远超 `total_timeout_seconds`；断言客户端在总 deadline 到达后立即中止（允许的调度误差内）、关闭连接、不等待完整响应、不发布故事、不进入下一内容轮，`failure_id` 写入失败日志且错误分类为 `deadline_exceeded`；同时验证 deadline 到达前已收到部分数据但未集齐 1MB 的慢速流不会被误判 `response_too_large`；
 16. 完整回归：D2-1 17/17、D2-2 14/14、D2-3 17/17、S1–S3、阶段2阶段1 19/19、阶段1 12/12、test_kb 30 OK。
 
 ### 9.2 真实模型人工抽样验收（由用户在本地提供密钥后执行）
@@ -278,3 +285,12 @@ Gemini 对补充稿（SHA `0859b7e0b17136a646f104d3dea4ffe7d49a0d86`）专项复
 2. **`sock.settimeout` 失败降级与流关闭兜底**：底层 socket 不支持动态改超时或 `settimeout` 抛 `OSError`/`ValueError` 时不得静默继续，立即关闭响应/连接并抛 `LLMTransportError(deadline_exceeded)`；任何 deadline_exceeded、1MB 截断、解析异常都在 `finally`/上下文管理器关闭 response 与连接。已写入 2.3、7.3 节。
 
 非阻断建议已吸收：`GenerationContext`/异常带结构化 `error_code`（`deadline_exceeded`、`request_budget_exhausted`、`response_too_large`）；新增并发/重入、`settimeout` 失败、1MB 截断不误标 deadline 的测试（第 9.1 节第 15a 项）。本稿提交新固定 SHA 后交 GPT 确认正式冻结设计。
+
+## 16. GPT 第二轮复审与慢速流严格墙钟修订（2026-12-24）
+
+GPT 对 SHA `70c7b185315ed160cd0390b98e17fff2347cc164` 复审：主体通过，仅剩一个阻断项——**持续慢速 trickle 场景下普通 socket timeout 会被反复重置，不能证明严格墙钟 deadline**；分块前检查也不够，因为阻塞 `recv()` 可能晚于 deadline 才返回。已修订：
+
+1. 明确普通 socket timeout 只限制单次阻塞读的无数据等待时间，可能被持续缓慢到达的数据反复重置，不再把它当严格墙钟护栏；
+2. 第 2.3/7.3 节改为标准库非阻塞 `socket`/`ssl`/`selectors` 轮询 + 绝对 deadline：连接、TLS 握手、发送、读状态行/响应头/响应体全程非阻塞，每轮 `select` 超时取 `min(remaining, 小切片)` 并重算 `monotonic`，`remaining<=0` 立即关闭 socket/响应并抛 `LLMTransportError(deadline_exceeded)`；非阻塞 `recv()` 只取当前到达字节立即返回，不等待凑满 64KB/Content-Length；最小 HTTP/1.1 响应解析支持 Content-Length 与 chunked；1MB 硬截断/`response_too_large` 分类优先于 deadline；DNS 解析前后检查 deadline；所有路径 `finally` 关闭 socket/response/selector；连接或读取连续 `timeout_seconds` 无进展按传输超时处理，但总耗时始终不超过 deadline；
+3. 第 9.1 节新增 15b：mock 服务器每 0.1s 发 10 字节、间隔远小于 `timeout_seconds`、总时长超过 `total_timeout_seconds`，断言总 deadline 到达即中止、关闭连接、不发布、不进下一内容轮、失败日志带 `failure_id` 且错误分类 `deadline_exceeded`；部分数据未满 1MB 不误判 `response_too_large`；
+4. 保留：1MB 截断分类、FakeLLM 兼容、GenerationContext、9 次预算、ContextVar token、锁内原子扣减及其余设计不变。
