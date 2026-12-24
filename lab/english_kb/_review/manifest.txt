@@ -1,6 +1,6 @@
 # 目录清单（publish_mirror.py 自动生成，别手改）
 # 用途：网页版 GPT/Gemini 打不开 GitHub 目录页(tree)，需要目录结构时把这个文件的 blob 链接给它。
-# 目录：lab/english_kb    文件数（不含本清单）：60
+# 目录：lab/english_kb    文件数（不含本清单）：67
 
 路径	行数	字节	首行
 lab/english_kb/.gitignore	4	48	out/
@@ -9,6 +9,7 @@ lab/english_kb/D2-4_DESIGN.md	317	41885	# D2-4 设计稿：真实 LLM 接入与�
 lab/english_kb/D2-5-1_API_DESIGN.md	482	22228	# D2-5-1 阅读最小前端接口设计稿
 lab/english_kb/D2-5-2_ACCEPTANCE_REPORT.md	127	9077	# D2-5-2 验收报告：本地阅读服务 + FakeLLM 前端全链路
 lab/english_kb/D2-5-3_ACCEPTANCE_REPORT.md	155	9886	# D2-5-3 验收报告：答题记录持久化、历史列表与结果重开
+lab/english_kb/D2-5-4_ACCEPTANCE_REPORT.md	83	8167	# D2-5-4 集成验收报告：阅读 MVP 整体验收与冻结候选
 lab/english_kb/README.md	123	7926	# 第一步：知识底座（English KB MVP）
 lab/english_kb/acceptance_d2_1.py	336	14922	"""阶段2·阶段2 D2-1 实跑验收：白名单、属格处理、数据骨架与阶段1隔离。"""
 lab/english_kb/acceptance_d2_2.py	357	16555	"""阶段2·阶段2 D2-2 实跑验收：FakeLLM + 完整校验状态机（不接真实 LLM）。"""
@@ -22,6 +23,7 @@ lab/english_kb/acceptance_d2_4_s2.py	830	35433	"""D2-4-S2 验收：OpenAICompati
 lab/english_kb/acceptance_d2_4_s3.py	591	28416	"""D2-4-S3 验收：ReadingEngine 接入真实 Provider、失败日志、pending 与发布保护（本地 mock server）。"""
 lab/english_kb/acceptance_d2_5_2.py	468	27174	"""D2-5-2 专项验收：阅读最小前端本地服务 + 静态页面 + FakeLLM 全链路 + 安全边界（不联网）。"""
 lab/english_kb/acceptance_d2_5_3.py	548	31583	"""D2-5-3 专项验收：答题记录持久化、历史列表、结果重开、重启幂等、损坏保护、并发安全。"""
+lab/english_kb/acceptance_d2_5_4.py	468	23680	"""D2-5-4 阅读前端集成验收与冻结：串联全链路、多故事/多版本、多次答题、刷新/重启、异常路径与冻结哈希。"""
 lab/english_kb/acceptance_step1.py	277	11422	"""第一步验收测验：逐条执行 GPT 与 Gemini 布置的 12 项黑盒任务并打印实际结果。
 lab/english_kb/acceptance_step2_phase1.py	630	34124	# -*- coding: utf-8 -*-
 lab/english_kb/demo.py	104	4226	"""第一步（知识底座）演示脚本。
@@ -34,6 +36,11 @@ lab/english_kb/docs/d2-5-2/05_submit_error_recovered.png	600	147874	�PNG
 lab/english_kb/docs/d2-5-2/06_retry_result.png	334	124997	�PNG
 lab/english_kb/docs/d2-5-3/01_home_history.png	789	228054	�PNG
 lab/english_kb/docs/d2-5-3/02_reopened_result.png	1013	179834	�PNG
+lab/english_kb/docs/d2-5-4/01_home_multi_history.png	742	227629	�PNG
+lab/english_kb/docs/d2-5-4/02_reopened_v1_result.png	420	127434	�PNG
+lab/english_kb/docs/d2-5-4/03_home_after_reread.png	683	229962	�PNG
+lab/english_kb/docs/d2-5-4/04_progress_corrupt_error.png	347	151836	�PNG
+lab/english_kb/docs/d2-5-4/frozen_hashes.json	37	3317	{
 lab/english_kb/frontend/app.js	422	15469	"use strict";
 lab/english_kb/frontend/index.html	28	882	<!doctype html>
 lab/english_kb/frontend/styles.css	226	9143	:root {
