@@ -16,7 +16,7 @@ lab/english_kb/PHASE2_A_DESIGN.md	259	28180	# 第二阶段 A 设计稿（v4）�
 lab/english_kb/PHASE2_B1_DESIGN.md	184	12850	# 第二阶段 B1 设计稿：阅读查词与句子讲解（本地优先 + LLM 兜底）
 lab/english_kb/PHASE2_C_DESIGN.md	161	16364	# 第二阶段 C：听力训练（听音选词）设计稿 v3
 lab/english_kb/PHASE2_D_DESIGN.md	179	18012	# 第二阶段 D 设计稿（v2）：家长工作台 —— 资料导入、逐条审核与候选导出界面
-lab/english_kb/PHASE2_E_DESIGN.md	122	9716	# 第二阶段 E：诊断与补弱 设计稿 v1
+lab/english_kb/PHASE2_E_DESIGN.md	206	16611	# 第二阶段 E：诊断与补弱 设计稿 v2
 lab/english_kb/PHASE2_F_DESIGN.md	241	31316	# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v6
 lab/english_kb/PHASE2_G_DESIGN.md	159	11324	# 第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星）设计稿 v2
 lab/english_kb/README.md	123	7926	# 第一步：知识底座（English KB MVP）
