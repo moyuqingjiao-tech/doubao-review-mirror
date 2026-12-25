@@ -18,9 +18,9 @@ H3-1 AUTO RESULT: 19/19 PASSED, 9 NOT_EXECUTED
 
 | 编号 | 检查项 | 结果 | 证据 |
 | --- | --- | --- | --- |
-| A01 | 黄金期望由冻结实现重新生成 | PASS | golden_expected.json written: cases=19 bytes=12386 |
-| A02 | 纯函数单测（HUI-09 切分 / HUI-10 attempt_id） | PASS | H3-1 UNIT RESULT: 103/103 PASSED |
-| A03 | 黄金用例覆盖 GPT 指定场景 | PASS | cases=19 |
+| A01 | 黄金期望由冻结实现重新生成 | PASS | golden_expected.json written: cases=20 bytes=12772 |
+| A02 | 纯函数单测（HUI-09 切分 / HUI-10 attempt_id） | PASS | H3-1 UNIT RESULT: 107/107 PASSED |
+| A03 | 黄金用例覆盖 GPT 指定场景 | PASS | cases=20 |
 | A04 | 无网络调用（wx.request 等） | PASS | wx 调用仅限白名单：['navigateTo', 'showToast']；越界：无 |
 | A05 | 无外链 URL | PASS | 命中：无 |
 | A06 | 无 AppSecret 等密钥字样 | PASS | 命中：无 |
@@ -34,7 +34,7 @@ H3-1 AUTO RESULT: 19/19 PASSED, 9 NOT_EXECUTED
 | A14 | 我的页无表单控件（只读前置检查） | PASS | 命中：无 |
 | A15 | 报告虚拟数据含 7/30/全部三档 | PASS | keys=['30', '7', 'all'] |
 | A16 | README 运行说明存在 | PASS | bytes=5790 |
-| A17 | 相对 H2 冻结提交只允许新增 miniprogram/** 与修订 H3 设计稿 | PASS | 违规：无；全部变更 1 行 |
+| A17 | 相对 H2 冻结提交只允许新增 miniprogram/** 与修订 H3 设计稿 | PASS | 违规：无；全部变更 38 行 |
 | A18 | 工作区无授权范围外的改动 | PASS | 违规：无 |
 | A19 | 冻结文件与 H2 冻结提交逐字节一致 | PASS | 不一致：无 |
 
@@ -65,8 +65,8 @@ node lab/english_kb/miniprogram/tests/run_tests.mjs
 python lab/english_kb/miniprogram/tests/h3_1_acceptance.py
 ```
 
-- 单测结果：`H3-1 UNIT RESULT: 103/103 PASSED`
-- 黄金用例：19 条，期望值由冻结实现 `reading_explain.tokenize` / `split_sentences` 生成
+- 单测结果：`H3-1 UNIT RESULT: 107/107 PASSED`
+- 黄金用例：20 条，期望值由冻结实现 `reading_explain.tokenize` / `split_sentences` 生成
 
 ## 四、新增文件清单（均在授权目录 `lab/english_kb/miniprogram/**` 内）
 
@@ -102,10 +102,10 @@ python lab/english_kb/miniprogram/tests/h3_1_acceptance.py
 | `miniprogram/README.md` | 5790 |
 | `miniprogram/sitemap.json` | 109 |
 | `miniprogram/tests/gen_golden.py` | 2029 |
-| `miniprogram/tests/golden_cases.json` | 1642 |
-| `miniprogram/tests/golden_expected.json` | 12386 |
+| `miniprogram/tests/golden_cases.json` | 2553 |
+| `miniprogram/tests/golden_expected.json` | 12772 |
 | `miniprogram/tests/h3_1_acceptance.py` | 16631 |
-| `miniprogram/tests/H3_1_ACCEPTANCE_REPORT.md` | 11144 |
+| `miniprogram/tests/H3_1_ACCEPTANCE_REPORT.md` | 11130 |
 | `miniprogram/tests/run_tests.mjs` | 5757 |
 | `miniprogram/utils/attempt.js` | 2900 |
 | `miniprogram/utils/tokenize.js` | 4254 |

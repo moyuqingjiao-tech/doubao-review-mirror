@@ -6,7 +6,7 @@
     "kb.py": "72f01efc6a8d4af851308eb3b443002b62e61fc2329b708c2207994faf2b7e3b",
     "reading.py": "7b0805584bcb677b35bab244c10acba1129ab181952c6fe12ea2413af41cdd34"
   },
-  "case_count": 19,
+  "case_count": 20,
   "cases": [
     {
       "id": "plain_words",
@@ -641,6 +641,27 @@
       "sentences": [
         "NBSP\u00a0gap.",
         "W"
+      ]
+    },
+    {
+      "id": "bom_ws",
+      "text": "\ufeffBOM edge.\ufeff",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "BOM",
+          "start": 1,
+          "end": 4
+        },
+        {
+          "index": 1,
+          "surface": "edge",
+          "start": 5,
+          "end": 9
+        }
+      ],
+      "sentences": [
+        "\ufeffBOM edge.\ufeff"
       ]
     }
   ]

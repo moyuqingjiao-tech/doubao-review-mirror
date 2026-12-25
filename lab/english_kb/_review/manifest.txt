@@ -112,10 +112,10 @@ lab/english_kb/miniprogram/pages/report/index.json	3	59	{
 lab/english_kb/miniprogram/pages/report/index.wxml	64	3652	<view class="demo-banner">开发演示（H3-1）：报告为虚拟数据，未请求网关；days 固定三档（7 天 / 30 天 / 全部）</v
 lab/english_kb/miniprogram/project.config.json	13	335	{
 lab/english_kb/miniprogram/sitemap.json	6	109	{
-lab/english_kb/miniprogram/tests/H3_1_ACCEPTANCE_REPORT.md	152	11130	# H3-1 验收报告（自动部分）
+lab/english_kb/miniprogram/tests/H3_1_ACCEPTANCE_REPORT.md	152	11131	# H3-1 验收报告（自动部分）
 lab/english_kb/miniprogram/tests/gen_golden.py	64	2029	# -*- coding: utf-8 -*-
-lab/english_kb/miniprogram/tests/golden_cases.json	25	1642	{
-lab/english_kb/miniprogram/tests/golden_expected.json	647	12386	{
+lab/english_kb/miniprogram/tests/golden_cases.json	86	2553	{
+lab/english_kb/miniprogram/tests/golden_expected.json	668	12772	{
 lab/english_kb/miniprogram/tests/h3_1_acceptance.py	346	16631	# -*- coding: utf-8 -*-
 lab/english_kb/miniprogram/tests/run_tests.mjs	129	5757	/**
 lab/english_kb/miniprogram/utils/attempt.js	76	2900	'use strict';
