@@ -1,6 +1,6 @@
 # 目录清单（publish_mirror.py 自动生成，别手改）
 # 用途：网页版 GPT/Gemini 打不开 GitHub 目录页(tree)，需要目录结构时把这个文件的 blob 链接给它。
-# 目录：lab/english_kb    文件数（不含本清单）：107
+# 目录：lab/english_kb    文件数（不含本清单）：112
 
 路径	行数	字节	首行
 lab/english_kb/.gitignore	4	48	out/
@@ -71,11 +71,15 @@ lab/english_kb/docs/phase2-e/frozen_hashes.json	216	11122	{
 lab/english_kb/docs/phase2-f/frozen_hashes.json	184	9269	{
 lab/english_kb/docs/phase2-g/G_IMPLEMENTATION_REPORT.md	115	10815	# 第二阶段 G：个性化基础实现交付说明
 lab/english_kb/docs/phase2-g/frozen_hashes.json	176	8963	{
+lab/english_kb/docs/phase2-h/H2_SECURITY_VERIFICATION_REPORT.md	95	7436	# H2 虚拟数据环境安全验证报告
 lab/english_kb/frontend/app.js	2559	106254	"use strict";
 lab/english_kb/frontend/index.html	28	882	<!doctype html>
 lab/english_kb/frontend/styles.css	489	24489	:root {
 lab/english_kb/frontend_submit_lock_test.mjs	155	5619	import assert from "node:assert/strict";
 lab/english_kb/generate.py	90	4164	"""《三国演义》英语短文生成（第一步测试用的确定性模板版）。
+lab/english_kb/h_auth.py	305	12554	"""H2 认证模块（虚拟数据验证阶段实现）。
+lab/english_kb/h_gateway.py	241	10308	"""H2 独立网关（虚拟数据验证阶段实现）。
+lab/english_kb/h_security_acceptance.py	638	26370	"""H2 虚拟数据安全验收（S01–S20 + 附加 X01/X02）。
 lab/english_kb/kb.py	709	31550	"""知识底座核心：词汇/语法档案 + 家长审核 + 知识边界检查。
 lab/english_kb/meanings.py	107	7692	# -*- coding: utf-8 -*-
 lab/english_kb/reading.py	421	19468	"""阶段2·阶段2（三国演义英语阅读）D2-1：白名单、属格处理与数据骨架。
@@ -107,6 +111,7 @@ lab/english_kb/samples_step2/training_config.json	10	271	{
 lab/english_kb/scene_glossary.json	44	1690	{
 lab/english_kb/seed_data.py	132	6874	"""种子知识库：约 300 个已确认单词 + 15 项基础语法。
 lab/english_kb/test_kb.py	290	13118	"""第一步（知识底座）的自动化测试。
+lab/english_kb/tools/h_pairing.py	56	1962	"""H2 配对码命令行（虚拟数据验证阶段）。
 lab/english_kb/training.py	677	31861	# -*- coding: utf-8 -*-
 lab/english_kb/training_config.json	10	271	{
 lab/english_kb/training_meanings.json	3596	57060	{
