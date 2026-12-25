@@ -1,110 +1,149 @@
-# 第二阶段 C：听力训练（听音选词）设计稿 v1
+# 第二阶段 C：听力训练（听音选词）设计稿 v2
 
 - 提出：豆包。日期：2026-12-25。
-- 状态：v1，待 GPT 裁定（设计稿，不写实现代码）。
-- 上游：D1 家长工作台已由 GPT 正式冻结，固定镜像 SHA `82b56a1ace9e857ac6e8a1b123d3ed76a36c7eb1`；私仓提交 `5527623`。
-- 本阶段定位：GPT 裁定总路线「B1 阅读增强 → G 个性化基础 → F 学习报告 → A 家长资料导入 → D 家长工作台 → **C 听力训练** → E 诊断与补弱 → H 微信小程序」中的 C。家长已明确：口语、发音纠正、ASR 不做。
+- 状态：v2，已按 GPT 对 v1（固定镜像 SHA `b075c217880028b90cc2e31b75a3e0d9b77de70a`）的裁定修订：八项开放问题已落定，四个阻断项（取题接口改 POST、目标词选择策略、共享 progress 并发写保护、语音检测与取题顺序）已写入，契约细节与 C01–C12 已按裁定补充。**待 GPT 复审授权**（设计稿，不写实现代码）。
+- 上游：D1 家长工作台已正式冻结，固定镜像 SHA `82b56a1ace9e857ac6e8a1b123d3ed76a36c7eb1`；私仓提交 `5527623`。
+- 本阶段定位：GPT 裁定总路线「B1 → G → F → A → D → **C 听力训练** → E 诊断与补弱 → H 微信小程序」中的 C。家长已明确：口语、发音纠正、ASR 不做。
 
 ## 1. 目标与边界
 
 ### 目标
 
-- 孩子能在本地做「听发音，选出听到的单词」的听力练习。
-- 题目生成与判分**全部复用第一阶段已冻结的 `WordTrainer`**（`qtype="audio_choice"`），不新写题库逻辑、不调模型。
-- 界面层提供播放、选项、提交与结果；服务端只做薄封装。
+- 孩子能在本地做「听发音，选出听到的单词」的听力练习（词级四选一）。
+- 题目生成与判分**全部复用第一阶段已冻结的 `WordTrainer`**（`qtype="audio_choice"`），不新写题库逻辑、不复制判分或复习算法、不调模型。
+- 服务端只做薄封装；界面层提供语音播放、选项、提交与结果。
 
 ### 明确不做
 
 - 口语、发音纠正、ASR、跟读、录音上传（家长已排除）。
-- 音频文件生成与存储、音频下载。
-- 句子级听力（见 §7 开放问题 3，本稿默认不做）。
-- 修改第一阶段代码与数据（`training.py`、`kb.py`、`training_config.json` 及其数据文件）。
-- 修改 F 学习报告、reading_records、阅读故事与阅读进度、家长资料导入与家长工作台逻辑。
+- 句子级听力（GPT 裁定本阶段只做词级）。
+- 音频文件生成与存储、TTS 服务接入、音频下载。
+- 修改第一阶段代码与数据（`training.py`、`kb.py`、`training_config.json` 及其数据文件）；不复制其判分/复习算法做「只判分不计入进度」的旁路。
+- 修改 F 学习报告、`reading_records`、阅读故事与阅读进度、profile、讲解缓存、家长资料导入与家长工作台。
 - 真实模型调用。
 
-## 2. 现状盘点（设计必须对齐的真实契约）
+### 必须在界面上讲清的代价（GPT 裁定）
 
-### 2.1 第一阶段已具备的听力题型（关键发现）
+听力题走 `WordTrainer.answer()`，**会计入第一阶段单词训练进度**：正确作答可能推进该词复习间隔，错误作答会影响错题状态与重练队列，并更新每日作答次数/正确数、写入 `practice_log.jsonl`、影响该词后续在每日训练中的安排。因此听力不是与单词训练隔离的独立统计模块，而是单词训练的一种题型；界面不得把它展示成「完全独立、不影响单词训练」的活动。
 
-`training.py` 的 `WordTrainer._make_question()` 已支持 `qtype="audio_choice"`：
+## 2. 现状盘点（已按 GPT 复审校正）
 
-- `prompt` = 「听发音，选出听到的单词」；`audio_text` = 该词本身（朗读文本）。
-- `options` = 4 个选项 `[{id:"A".."D", text: 单词}]`，正确项记在 `correct_option_id`；`expected_answers` = `[correct_option_id]`。
-- 干扰项从 `trainable_words()`（KB confirmed 且有已验证释义）中随机抽 3 个；**可训词不足 3 个时返回 `None`（不出题）**。
-- `training_config.json` 的 `question_types` 已包含 `audio_choice`。
-- `grade()` 对 `audio_choice` 按选项 id（大写、去空白）比较。
-- `build_question(word_id, qtype, mode="regular")` 会把题目快照写入训练 progress，并挂在一个单题 ad-hoc 会话下。
-- `answer(question, user_answer, attempt_id)`：只信任服务端快照（调用方传入的 `correct_option_id` 一律忽略）、`attempt_id` 幂等、同一 `qid` 只能成功作答一次、题目必须属于当前 child 且有有效会话。
+### 2.1 第一阶段 `WordTrainer` 的 `audio_choice`
+
+- `_make_question()` 支持 `qtype="audio_choice"`：`prompt`=「听发音，选出听到的单词」、`audio_text`=目标词、`options`=4 个 `[{id:"A".."D", text: 单词}]`、`correct_option_id`、`expected_answers=[correct_option_id]`。
+- 干扰项从**目标词之外**的可训词中随机抽 3 个，因此**需要至少 4 个可训词（目标词 1 + 干扰项 3）**；不足时 `_make_question()` 返回 `None`（v1 写成「不足 3 个」不准确，已更正）。
+- `training_config.json` 的 `question_types` 已含 `audio_choice`，无需改配置。
+- `build_question(word_id, "audio_choice")` **要求调用方先给出 `word_id`，它不会自己挑词**；它会创建单题 ad-hoc 会话并把题目快照写入训练 progress（**是写操作**）。
+- `grade()` 对 `audio_choice` 按 `strip().upper()` 后的选项 id 比较。
+- `answer(question, user_answer, attempt_id)`：只信任服务端快照、`attempt_id` 幂等、同一 `qid` 只能成功作答一次；**它会推进单词状态、写每日统计与训练日志，不是单纯判分函数**。
 
 ### 2.2 第二阶段现状
 
-- `reading_server.py` 只监听 `127.0.0.1`，现有路由：GET `/scenes` `/stories` `/history` `/profile` `/report` `/imports` `/imports/{id}` `/attempts/{...}` `/stories/{...}`；POST `/generate` `/answers` `/explain/word` `/explain/sentence` `/profile` `/imports` `/imports/{...}`。**没有任何训练或听力端点，也没有任何音频能力。**
-- 阅读作答走 POST `/api/reading/answers`，写入 `reading_records`（记录字段：`attempt_id`/`child_id`/`story_key`/`story_id`/`story_version`/`answers`/`results`/`score`/`total`/`submitted_at`/`source`）。F 报告会自行严格校验这些身份字段，非法即 `records_corrupt`。
+- `reading_server.py` 只监听 `127.0.0.1`，现有 GET/POST 路由见 v1 清单；**没有任何训练或听力端点，也没有任何音频能力**；服务端是 `ThreadingHTTPServer`，请求可能并发。
+- 现有 `_parse_child_id()` 与 `CHILD_ID_RE` 可复用；阅读作答走 `POST /api/reading/answers` 写 `reading_records`，F 报告严格校验其身份字段。
 - 前端：`app.js` 整块 `innerHTML` 重绘、click 委托 `data-action`、`apiFetch` 非 2xx 抛错、服务端文本一律 `escapeHtml`；D1 已加入家长工作台与 `.parent-*` 样式块。
 
-### 2.3 必须裁定的结构性风险
+## 3. 音频方案（GPT 裁定：方案 A，浏览器 Web Speech API）
 
-`WordTrainer.answer()` 提交后会**推进该词的复习间隔、写入训练日志、影响每日目标与错题本**。第一阶段代码冻结不可修改，因此：
+- 采用 `speechSynthesis` 朗读 `audio_text`，`lang="en-US"`。零后端、零新依赖、零费用。
+- **不承诺「离线可用」**：浏览器与操作系统提供的语音可能依赖本机配置或网络服务。
+- 语音能力检测（必须在创建服务端题目**之前**完成）：
+  - `speechSynthesis.getVoices()` 在页面刚加载时可能返回空列表，必须处理异步加载与 `voiceschanged` 事件；
+  - 不能只检测 `window.speechSynthesis` 是否存在，还要检测**是否存在可用英文语音**；
+  - 无英文语音时提示家长检查本机语音设置，并**阻止该题进入作答**（避免生成无法使用的遗留题目快照）。
+- 播放流程：**首次播放必须由用户点击触发**（按钮文案「播放单词」），成功后才显示或启用「再听一遍」；不得假设取题完成后自动朗读一定成功。
+- 实际播放失败时：**禁止提交**，并提供「重新播放」与「检查本机语音设置」提示。
 
-- 若听力题直接走 `answer()`，听力作答会改变第一阶段训练节奏（等于把听力并入单词训练）；
-- 若要「只判分、不计入训练进度」，就必须改 `training.py`，而这是冻结文件。
+## 4. 接口设计（待授权；取题改为 POST）
 
-这两条路必须由 GPT 裁定（§7 开放问题 2）。
+### 4.1 取题：`POST /api/reading/listening/next`
 
-## 3. 音频来源（三选一，请裁定）
+- **必须是 POST**：`build_question()` 会写入 `progress.json`（题目快照 + 单题 ad-hoc 会话），不是只读操作；不得为了保留 GET 形式而绕开或隐藏该写入。
+- 目标词选择策略（v2 明确）：
+  1. 调用 `trainable_words()` 取可训词；
+  2. **可训词总数少于 4 个** → 返回 `{ok:true, question:null, reason:"no_trainable_word"}`；
+  3. 否则从可训词中**随机选一个**目标词，传入 `build_question(word_id, "audio_choice")`；
+  4. 若 `build_question()` 返回 `None`，同样按无题可出处理。
+  - 不另建词库、不复制干扰项生成逻辑、不自行生成选项；本版本**不承诺**间隔复习优先级或词汇均衡分配（以后需要再另行设计）。
+- 响应只返回公开字段：`{ok, mode, child_id, question:{qid, word_id, prompt, audio_text, options}}`；**不返回** `correct_option_id`、`expected_answers` 及任何内部判分字段。
+- 无题可出的口径是「总可训词不足 4 个」，不是「少于 3 个」。
 
-- **方案 A（推荐）：浏览器 Web Speech API（`speechSynthesis`）**，前端朗读 `audio_text`。
-  - 优点：零后端、零新依赖、零费用、离线可用、不产生音频文件。
-  - 风险：系统可能没有英文语音（需检测并明确提示、禁用本题）；不同机器音色与语速不同；服务端无法校验「实际播了什么」。
-- **方案 B：TTS 服务**。需要 API Key、费用、网络与新增依赖；本项目现有 `reading_llm_config.json`（DeepSeek）不含 TTS 能力。
-- **方案 C：预生成音频文件**。需要构建期 TTS 流水线与存储；词库变化时需重新生成。
+### 4.2 作答：`POST /api/reading/listening/answer`
 
-建议采用方案 A，并在界面上明确说明「朗读由本机浏览器提供」。
+- body：`{attempt_id, qid, selected_option_id, child_id?}`。
+- `attempt_id` 由前端为一次提交生成**稳定唯一 ID**，网络重试必须复用同一个 ID；`answer()` 对已存在的 `attempt_id` 会**直接返回原记录**（不重复计分、不重复写日志），因此不把它描述成「内容不同即冲突」。
+- 同一 `qid` **换 `attempt_id` 再次提交 → 拒绝**；同一 `attempt_id` 重试 → 返回原记录。
+- 成功后允许返回：`is_correct`、`correct_option_id`、必要的简短反馈；前端据此显示正确单词。
+- **禁止**把 `WordTrainer.answer()` 的完整返回记录原样回传前端（含 `expected_answer`、复习间隔变化、日志状态等内部字段）；服务端必须构造**白名单响应**。
+- `child_id` 必须服务端校验：复用现有 `_parse_child_id()` 与 `CHILD_ID_RE`；POST body 若含 `child_id`，必须与请求上下文一致。
 
-## 4. 接口设计（待授权）
+### 4.3 异常映射（稳定错误码，不返回 Python 堆栈）
 
-- `GET /api/reading/listening/next?child_id=`：调用 `WordTrainer.build_question(word_id, "audio_choice")` 取一题，返回 `{ok, mode, child_id, question:{qid, word_id, prompt, audio_text, options}}`；**不回传 `correct_option_id`**（由服务端快照持有）。无可训词时返回 `{ok:true, question:null, reason:"no_trainable_word"}`。
-- `POST /api/reading/listening/answer`：body `{attempt_id, qid, selected_option_id, child_id?}`，调用 `WordTrainer.answer()`，返回 `{ok, attempt:{...}}`（是否回传正确答案见 §7 开放问题 6）。
-- 不新增字段到 `reading_records`；不写阅读故事、阅读进度、profile、讲解缓存；不调模型。
+`TrainingError`、`QuestionAlreadyAnsweredError`、训练数据损坏、文件写入失败都必须映射到明确的 HTTP 状态码与稳定错误码；不得全部落成模糊的 `internal_error`，也不得把异常堆栈返回前端。
+
+### 4.4 并发写保护（阻断项）
+
+服务端是 `ThreadingHTTPServer`，而 `build_question()` 与 `answer()` 都会读写同一个 `progress.json`，`answer()` 还会追加训练日志。处方：
+
+- 在 `ReadingHTTPServer` 中为听力训练增加一个专用 `threading.RLock`；
+- 统一加锁的操作至少包括：创建 `WordTrainer` 并执行必要的初始化恢复、`build_question()`、`answer()`、以及其他会读改写同一训练进度文件的听力操作；
+- **锁必须覆盖共享的 progress 文件**，不得只按 `child_id` 分锁（多孩子并发保存仍可能互相覆盖）。
+
+### 4.5 数据边界
+
+允许产生：训练 `progress.json` 与 `practice_log.jsonl`（第一阶段听力题的自然写入）。
+禁止改变：`reading_records`、故事、阅读进度、profile、讲解缓存。
 
 ## 5. 前端设计
 
 - 首页新增「听力训练」入口（与「家长报告」「家长工作台」并列）。
-- 新增 `state.listening` 与 `renderListening`：题面提示、四个选项按钮、「再听一遍」按钮、提交锁定（沿用 D2-5-2 的提交挂起锁定语义）、结果与「下一题」。
-- 音频：`speechSynthesis.speak(new SpeechSynthesisUtterance(audio_text))`，`lang="en-US"`；检测不到 `window.speechSynthesis` 或英文语音时显示明确提示并禁用本题，不静默失败。
-- 服务端文本一律 `escapeHtml`；不引入任何外部资源。
+- 新增 `state.listening` 与 `renderListening`：语音能力检测状态、题面提示、四个选项按钮、「播放单词」→「再听一遍」、提交锁定（沿用 D2-5-2 提交挂起锁定语义）、结果（对错 + 正确单词）与「下一题」。
+- 语音检测未通过时不取题，显示提示并禁用作答；播放失败时禁止提交并给出重播/检查语音设置提示。
+- 界面必须明确说明「做听力题会影响单词复习状态」。
+- 单题 ad-hoc：每题由 `build_question()` 创建单题会话，做完点「下一题」再取一题；**不做连续 N 题会话、批次管理或连续题数计数**。
+- 服务端文本一律 `escapeHtml`；不引入外部资源、新依赖、TTS 服务或音频文件。
 
-## 6. 文件范围与冻结边界（待授权）
+## 6. 文件范围与冻结边界（范围不变）
 
-- 允许修改：`frontend/app.js`、`frontend/styles.css`、`reading_server.py`（仅新增听力路由与必要错误码，不改既有路由行为）。
-- 允许新增：`reading_listening.py`（薄封装，只调用 `WordTrainer`，不复制其题目与判分逻辑）、`acceptance_d2_6_c.py`、`docs/phase2-c/frozen_hashes.json`（验收产出）。
-- 禁止修改：`training.py`、`kb.py`、`training_config.json`、`reading_records.py`、`reading_report.py`、`reading_import.py`、`reading_profile.py`、`frontend/index.html`，以及除听力自身产生的训练 progress/log 之外的数据文件。
-- C 基线 = D 冻结清单 `docs/phase2-d/frozen_hashes.json`（47 项 = 44 未变 + 2 修改 + 1 新增）；C 只允许在授权范围内变更，其余逐项哈希必须一致；D1 已冻结，不得借 C 改动 D1 功能。
+- 允许修改：`frontend/app.js`、`frontend/styles.css`、`reading_server.py`（仅新增听力 API、错误映射与必要的锁，不改已有路由行为）。
+- 允许新增：`reading_listening.py`（薄封装，只调用 `WordTrainer`）、`acceptance_d2_6_c.py`、`docs/phase2-c/frozen_hashes.json`（验收产出）。
+- 禁止修改：`training.py`、`kb.py`、`training_config.json`、`reading_records.py`、`reading_report.py`、`reading_import.py`、`reading_profile.py`、`frontend/index.html`，以及 D1 与其他已冻结阶段文件。
+- C 冻结基线**沿用 D1 冻结清单的 47 项**（`docs/phase2-d/frozen_hashes.json`），不得重新定义基线来掩盖已有文件变化；C12 必须核对 `training.py`、`training_config.json` 等第一阶段冻结文件哈希不变。
+- 不另起独立服务、不加端口、不加启动流程。
 
-## 7. 开放问题（请逐条裁定）
+## 7. 八项开放问题的裁定结果（已落定）
 
-1. 音频来源选 A / B / C？
-2. 听力作答是否计入第一阶段训练进度（`answer()` 会推进间隔、写日志、影响每日目标与错题本）？若不计入，是否授权改 `training.py`？
-3. 本阶段范围：只做词级四选一（复用 `audio_choice`），还是同时做句子级听力（需新题型与新逻辑）？
-4. 听力结果是否纳入 F 学习报告（需授权改 F）？本稿建议本阶段不进报告。
-5. 交互形态：单题 ad-hoc（`build_question` 已是单题 ad-hoc 会话），还是需要「连续 N 题」的听力会话？
-6. 作答后是否回传正确答案与提示，还是只显示对错？
-7. 听力 API 是否放在 `reading_server.py`（需授权修改该文件），还是另起独立服务？
-8. 验收编号与冻结门槛（建议 C01–C12；浏览器冒烟按 D1 口径属尽力而为、非阻断项）。
+1. **音频来源**：方案 A（浏览器 Web Speech API），补充语音检测、首次点击播放、播放失败处理，不承诺离线可用。
+2. **是否计入训练进度**：**接受计入**，不授权改 `training.py`，也不授权复制算法做旁路；界面讲清代价。
+3. **范围**：只做词级四选一，不做句子级听力。
+4. **是否纳入 F 报告**：**不纳入**，不改 F；听力只写第一阶段 progress/log，不写 `reading_records`。
+5. **交互形态**：单题 ad-hoc，不做连续 N 题会话。
+6. **是否回传正确答案**：**作答成功后**可回传 `is_correct`、`correct_option_id` 与简短反馈；作答前不得回传；禁止原样回传 `answer()` 完整记录（必须白名单）。
+7. **API 位置**：放在 `reading_server.py`，只新增听力路由与必要错误处理/锁。
+8. **验收编号**：接受 C01–C12，并按 §8 补充具体检查；浏览器冒烟沿用 D1 口径（尽力而为、非阻断），但服务端契约、前端基本交互、回归与冻结哈希必须通过，不得因冒烟未做而降级其他验收。
 
-## 8. 验收草案（待裁定）
+## 8. 验收（已按 GPT 表格修订）
 
-- C01 入口与空态渲染。
-- C02 出题契约：返回 `audio_text`/`options`/`prompt`，**不含** `correct_option_id`。
-- C03 无可训词（或可训词不足 3 个）时的空态与 `reason`。
-- C04 提交体字段与 `attempt_id` 幂等。
-- C05 判分：正确选项判对、错误选项判错。
-- C06 同一 `qid` 重复提交被拒（不重复计分）。
-- C07 未知 `qid` / 题目不属于当前 child 被拒。
-- C08 不写 `reading_records`、不改动 F 报告输入（回归佐证）。
-- C09 真实模型调用为零（计数器）。
-- C10 服务端文本转义（选项与提示）。
-- C11 不引入外部资源。
-- C12 冻结哈希与全回归（沿用 D16 口径：A 只跑 `--backend-only`）。
+- **C01** 听力入口、初始状态、无题空态、语音不可用提示。
+- **C02** 创建题目成功；返回 `prompt`、`audio_text`、`options`；不返回正确选项及内部判分字段。
+- **C03** 总可训词不足 4 个时不出题；至少 4 个时能正常出题。
+- **C04** 提交字段校验、`attempt_id` 稳定重试、重复请求不重复计分。
+- **C05** 正确选项判对、错误选项判错；正确答案只在提交后返回。
+- **C06** 同一 `attempt_id` 重放返回原结果；同一 `qid` 换 `attempt_id` 再次提交被拒绝。
+- **C07** 未知 `qid`、其他 child 的 `qid`、无效 `child_id` 均被拒绝。
+- **C08** 不写 `reading_records`，不改变 F 报告输入。
+- **C09** 真实模型调用为零。
+- **C10** 所有服务端文本安全转义，选项与提示不产生 HTML 注入。
+- **C11** 不引入外部资源、新依赖、TTS 服务或音频文件。
+- **C12** 冻结哈希、第一阶段及 B1/G/F/A/D 回归全部符合既定口径（A 只跑 `--backend-only`）；并核对 `training.py`、`training_config.json` 等第一阶段冻结文件哈希不变。
 
-## 9. 裁定结果（待 GPT 填写）
+## 9. 本次交付确认（对应 GPT 要求的六点）
+
+1. §7 八项裁定已按本次决定落定。
+2. 取题接口已改为 POST。
+3. 已明确「至少 4 个可训词」的出题门槛与目标词选择策略（随机选一词，不承诺间隔优先级）。
+4. 已增加共享 progress 文件的并发写保护（专用 `threading.RLock`，覆盖创建/出题/作答等全部读改写，不按 child 分锁）。
+5. 已增加语音检测、首次播放（必须用户点击）与播放失败处理（失败禁止提交）。
+6. C01–C12 已按裁定表修订；文件范围与冻结边界没有扩大。
+
+## 10. 裁定结果（待 GPT 复审填写）
