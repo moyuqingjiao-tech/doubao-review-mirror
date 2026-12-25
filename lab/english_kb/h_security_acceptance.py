@@ -1,4 +1,4 @@
-"""H2 虚拟数据安全验收（S01–S20 + 附加 X01/X02）。
+"""H2 虚拟数据安全验收（S01–S20，含 S03-A/S03-B 与 S12-A；S12-B 按 GPT 裁定标记未执行；另加 X01/X02）。
 
 设计基线：PHASE2_H2_1_DESIGN.md v3（镜像固定 SHA f2f17ee91d05f314ec3cbdf0e306c38a2eccc174）。
 硬约束：
@@ -27,6 +27,12 @@ import h_auth  # noqa: E402
 import h_gateway  # noqa: E402
 
 RESULTS: list[tuple[str, bool, str]] = []
+
+# 按 GPT H2-VERIFY-V1 裁定：正式阶段能力本轮未实现，必须显式标记未执行，且不得计入 PASS。
+NOT_EXECUTED: list[tuple[str, str]] = [
+    ("S12-B 正式阶段一键清空（备份加密、清理覆盖范围、备份过期清理期限）",
+     "本轮未实现；按 GPT 裁定标记为未执行／正式阶段待验收，不计入 PASS"),
+]
 
 ROUTES = [
     ("GET", "/api/reading/scenes"),
@@ -392,7 +398,7 @@ def s12():
         s1, _ = st.call("GET", "/api/reading/stories", token=token)
         s2, d2 = st.call("POST", "/h/auth/login", body={"code": st.new_code("openid_clear")})
         snap = st.auth.snapshot()
-        check("S12 一键清空作废令牌、清空配对码且不自动恢复绑定",
+        check("S12-A 虚拟阶段一键清空：auth 状态清空、会话作废、虚拟数据文件删除、绑定不自动恢复",
               s1 == 401 and not victim.exists() and snap["pairing_codes"] == 0
               and s2 == 403 and d2.get("error", {}).get("code") == "auth_not_bound",
               f"s1={s1} s2={s2} codes={snap['pairing_codes']}")
@@ -626,8 +632,10 @@ def main() -> int:
             fn()
         except Exception as exc:  # 未执行/异常必须显式记为 FAIL，不许静默
             check(f"{fn.__name__} 执行异常", False, f"{type(exc).__name__}: {exc}")
+    for name, reason in NOT_EXECUTED:
+        print(f"[未执行] {name} —— {reason}")
     passed = sum(1 for _, ok, _ in RESULTS if ok)
-    print(f"H2-SEC RESULT: {passed}/{len(RESULTS)} PASSED")
+    print(f"H2-SEC RESULT: {passed}/{len(RESULTS)} PASSED, {len(NOT_EXECUTED)} NOT EXECUTED")
     failed = [name for name, ok, _ in RESULTS if not ok]
     if failed:
         print("FAILED: " + "; ".join(failed))
