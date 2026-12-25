@@ -26,6 +26,7 @@ import reading
 import reading_engine as eng
 import reading_explain
 import reading_import
+import reading_listening
 import reading_llm
 import reading_pending
 import reading_profile
@@ -82,6 +83,12 @@ ERROR_MESSAGES = {
     "import_too_large": "导入内容过大，请分批导入。",
     "unsupported_format": "只支持纯文本或 CSV 资料。",
     "import_state_conflict": "这条草稿已经审核过，不能再改判。",
+    "listening_question_not_found": "这道题已经不能用了，请换一道新题。",
+    "listening_already_answered": "这道题已经作答过了，请换一道新题。",
+    "listening_invalid_request": "请求有误，请重新取一道听力题。",
+    "listening_data_corrupt": "训练数据暂时无法读取，请联系家长处理。",
+    "listening_write_failed": "训练记录暂时无法保存，请稍后再试。",
+    "listening_unavailable": "听力训练暂时不可用，请稍后再试。",
     "not_found": "没有找到这个接口。",
     "internal_error": "服务暂时出错，本次没有生成故事。",
 }
@@ -373,6 +380,10 @@ class ReadingHTTPServer(ThreadingHTTPServer):
         self.frontend_dir = Path(frontend_dir) if frontend_dir is not None else FRONTEND_DIR
         self.generate_lock = threading.Lock()
         self.answer_lock = threading.RLock()
+        # 第二阶段 C：听力训练专用锁（覆盖共享 progress 文件的完整读改写，不按 child 分锁）
+        self.listening_lock = threading.RLock()
+        # 听力服务惰性创建：启动时不触碰第一阶段训练数据
+        self.listening_service = None
         self.record_store = reading_records.ReadingRecordStore(self.data_dir / "reading_progress.json")
         self.profile_store = reading_profile.ProfileStore(self.data_dir / "reading_profile.json")
         self.import_store = reading_import.ImportStore(self.data_dir / "reading_imports.json")
@@ -557,6 +568,10 @@ class ReadingHandler(BaseHTTPRequestHandler):
             return self._handle_profile_post()
         if path == "/api/reading/imports":
             return self._handle_import_create()
+        if path == "/api/reading/listening/next":
+            return self._handle_listening_next(query)
+        if path == "/api/reading/listening/answer":
+            return self._handle_listening_answer(query)
         if path.startswith("/api/reading/imports/"):
             rest = path[len("/api/reading/imports/"):]
             if "\\" in rest:
@@ -940,6 +955,54 @@ class ReadingHandler(BaseHTTPRequestHandler):
             }
             saved, _created = self.server.record_store.save_attempt(record)
             return {"ok": True, "attempt": attempt_view(saved, story)}
+
+    # -- 第二阶段 C：听力训练（只新增两个 POST 路由，child_id 一律走 query） ----
+
+    def _listening_service(self):
+        """惰性创建听力服务；创建与后续全部读写都在同一把 listening_lock 内完成。"""
+        service = getattr(self.server, "listening_service", None)
+        if service is None:
+            with self.server.listening_lock:
+                service = getattr(self.server, "listening_service", None)
+                if service is None:
+                    service = reading_listening.ListeningService(lock=self.server.listening_lock)
+                    self.server.listening_service = service
+        return service
+
+    def _listening_child_id(self, query: str) -> str:
+        """child_id 只认 query（由 _parse_child_id 解析并校验），不读 body。"""
+        try:
+            return _parse_child_id(query)
+        except ApiError:
+            raise ApiError(400, "listening_invalid_request") from None
+
+    def _handle_listening_next(self, query: str) -> dict:
+        child_id = self._listening_child_id(query)
+        try:
+            result = self._listening_service().next_question(child_id)
+        except reading_listening.ListeningError as err:
+            raise ApiError(err.status, err.code) from None
+        return {"ok": True, "mode": self.server.mode, "child_id": child_id, **result}
+
+    def _handle_listening_answer(self, query: str) -> dict:
+        body = self._read_json_body()
+        child_id = self._listening_child_id(query)
+        # body 里的 child_id 可以省略；若提供，必须与 query 解析值一致（不允许只校验 body）
+        if "child_id" in body and body.get("child_id") != child_id:
+            raise ApiError(400, "listening_invalid_request")
+        attempt_id = body.get("attempt_id")
+        if not isinstance(attempt_id, str) or not ATTEMPT_ID_RE.fullmatch(attempt_id):
+            raise ApiError(400, "invalid_attempt_id")
+        qid = body.get("qid")
+        selected = body.get("selected_option_id")
+        if not isinstance(qid, str) or not qid or not isinstance(selected, str) or not selected:
+            raise ApiError(400, "listening_invalid_request")
+        try:
+            result = self._listening_service().answer(
+                child_id, qid=qid, selected_option_id=selected, attempt_id=attempt_id)
+        except reading_listening.ListeningError as err:
+            raise ApiError(err.status, err.code) from None
+        return {"ok": True, "mode": self.server.mode, "child_id": child_id, "result": result}
 
     # -- static ----------------------------------------------------------
     def _serve_static(self, path: str):

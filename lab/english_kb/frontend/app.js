@@ -80,6 +80,7 @@ const state = {
       result: null,
     },
   },
+  listening: freshListening(),
 };
 
 function freshExplain(storyKey) {
@@ -589,6 +590,7 @@ function renderHome() {
     <div class="report-entry">
       <button class="secondary-btn" type="button" data-action="open-report">家长报告</button>
       <button class="secondary-btn parent-entry" type="button" data-action="open-parent">家长工作台</button>
+      <button class="secondary-btn listening-entry" type="button" data-action="open-listening">听力训练</button>
     </div>
     <section class="hero card">
       <div>
@@ -1601,11 +1603,355 @@ async function parentExport() {
   }
 }
 
+// --- 第二阶段 C：听力训练（听音选词；Web Speech 朗读，服务端复用第一阶段 WordTrainer） ---
+// 语音检测必须在创建服务端题目之前完成；只有当前题目的 utterance 触发 onend 才允许提交。
+const LISTENING_CHILD_ID = "default";
+const LISTENING_VOICE_WAIT_MS = 1500;
+const LISTENING_ACTIONS = [
+  "open-listening", "listening-play", "listening-replay", "listening-select",
+  "listening-submit", "listening-next", "listening-recheck",
+];
+
+function freshListening() {
+  return {
+    voiceReady: null, // null=未检测；true=已找到可用英文语音；false=不可用
+    voiceChecking: false,
+    voiceError: "",
+    voiceName: "",
+    voiceLang: "",
+    voice: null,
+    loading: false,
+    loadError: "",
+    question: null,
+    noQuestionReason: "",
+    played: false, // 只有当前题目的 utterance 触发 onend 才置 true
+    playing: false,
+    playError: "",
+    speakSeq: 0, // 每次朗读递增；旧回调据此作废
+    selected: "",
+    submitting: false,
+    submitError: "",
+    result: null,
+    attemptId: "",
+  };
+}
+
+function listeningSynth() {
+  return typeof window !== "undefined" && window.speechSynthesis ? window.speechSynthesis : null;
+}
+
+function listeningVoices() {
+  const synth = listeningSynth();
+  if (!synth || typeof synth.getVoices !== "function") return [];
+  try {
+    const list = synth.getVoices();
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function pickEnglishVoice(voices) {
+  const en = (voices || []).filter((v) => v && typeof v.lang === "string" && /^en([-_]|$)/i.test(v.lang));
+  if (!en.length) return null;
+  const prefer = ["en-us", "en_us", "en-gb", "en_gb"];
+  for (const want of prefer) {
+    const hit = en.find((v) => String(v.lang).toLowerCase() === want);
+    if (hit) return hit;
+  }
+  return en[0];
+}
+
+function detectListeningVoice() {
+  const L = state.listening;
+  L.voiceChecking = true;
+  L.voiceError = "";
+  const synth = listeningSynth();
+  const hasUtterance = typeof window !== "undefined" && typeof window.SpeechSynthesisUtterance === "function";
+  if (!synth || !hasUtterance) {
+    L.voiceChecking = false;
+    L.voiceReady = false;
+    L.voiceError = "这个浏览器不支持语音朗读，请换用新版 Chrome 或 Edge 再来听音。";
+    if (state.view === "listening") renderListening();
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const applyVoice = () => {
+      const voice = pickEnglishVoice(listeningVoices());
+      if (!voice) return false;
+      L.voice = voice;
+      L.voiceName = String(voice.name || "");
+      L.voiceLang = String(voice.lang || "");
+      L.voiceError = "";
+      return true;
+    };
+    function onVoices() {
+      if (applyVoice()) finish(true);
+    }
+    function finish(ok) {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) clearTimeout(timer);
+      if (typeof synth.removeEventListener === "function") synth.removeEventListener("voiceschanged", onVoices);
+      L.voiceChecking = false;
+      L.voiceReady = ok;
+      if (!ok) L.voiceError = "没有找到可用的英文语音，请检查本机语音设置后重试。";
+      if (state.view === "listening") renderListening();
+      resolve(ok);
+    }
+    if (applyVoice()) {
+      finish(true);
+      return;
+    }
+    // getVoices() 初始可能为空：监听 voiceschanged，并给一个超时兜底
+    if (typeof synth.addEventListener === "function") synth.addEventListener("voiceschanged", onVoices);
+    timer = setTimeout(() => finish(applyVoice()), LISTENING_VOICE_WAIT_MS);
+  });
+}
+
+function stopListeningSpeech() {
+  const L = state.listening;
+  L.speakSeq += 1; // 作废所有未结束的朗读回调
+  L.playing = false;
+  const synth = listeningSynth();
+  if (synth && typeof synth.cancel === "function") {
+    try {
+      synth.cancel();
+    } catch (err) {
+      // 停止失败不影响状态：旧回调已被 speakSeq 作废
+    }
+  }
+}
+
+function speakListeningWord() {
+  const L = state.listening;
+  const q = L.question;
+  if (!q || L.submitting || L.result) return;
+  const synth = listeningSynth();
+  if (!synth || typeof window.SpeechSynthesisUtterance !== "function" || !L.voice) {
+    L.playError = "没有找到可用的英文语音，请检查本机语音设置后重试。";
+    if (state.view === "listening") renderListening();
+    return;
+  }
+  stopListeningSpeech(); // 切换题目/重播前先停掉上一段未结束的朗读
+  const seq = L.speakSeq;
+  const qid = q.qid;
+  const utterance = new window.SpeechSynthesisUtterance(String(q.audio_text || ""));
+  utterance.voice = L.voice; // 显式指定英文语音
+  utterance.lang = L.voiceLang || "en-US";
+  utterance.rate = 0.9;
+  L.playing = true;
+  L.playError = "";
+  const isCurrent = () => state.listening === L && !!L.question && L.question.qid === qid && L.speakSeq === seq;
+  utterance.onend = () => {
+    if (!isCurrent()) return; // 上一题/上一段朗读的回调一律作废
+    L.playing = false;
+    L.played = true; // 只有当前题目的 onend 才认定「孩子听过了」
+    L.playError = "";
+    if (state.view === "listening") renderListening();
+  };
+  utterance.onerror = () => {
+    if (!isCurrent()) return;
+    L.playing = false;
+    L.played = false; // 播放失败：保持未成功，禁止提交
+    L.playError = "朗读没有成功，请点「重新播放」；如果一直失败，请检查本机语音设置。";
+    if (state.view === "listening") renderListening();
+  };
+  try {
+    synth.speak(utterance); // 仅调用 speak() 不算播放成功
+  } catch (err) {
+    L.playing = false;
+    L.played = false;
+    L.playError = "朗读没有成功，请点「重新播放」；如果一直失败，请检查本机语音设置。";
+  }
+  if (state.view === "listening") renderListening();
+}
+
+function listeningErrorMessage(err) {
+  const code = (err && err.code) || "";
+  if (code === "network_error") return "网络暂时不可用，请稍后再试。";
+  if (code === "listening_already_answered") return "这道题已经作答过了，请点「下一题」。";
+  if (code === "listening_question_not_found") return "这道题已经不能用了，请点「下一题」。";
+  if (code === "invalid_attempt_id") return "提交编号无效，请点「下一题」重新取题。";
+  if (code === "listening_data_corrupt") return "训练数据暂时无法读取，请联系家长处理。";
+  if (code === "listening_write_failed") return "训练记录暂时无法保存，请稍后再试。";
+  return (err && err.message) || "服务暂时不可用，请稍后再试。";
+}
+
+async function fetchListeningQuestion() {
+  const L = state.listening;
+  stopListeningSpeech();
+  L.loading = true;
+  L.loadError = "";
+  L.question = null;
+  L.noQuestionReason = "";
+  L.played = false;
+  L.playError = "";
+  L.selected = "";
+  L.result = null;
+  L.submitError = "";
+  L.attemptId = "";
+  if (state.view === "listening") renderListening();
+  try {
+    const data = await apiFetch(`/listening/next?child_id=${encodeURIComponent(LISTENING_CHILD_ID)}`, { method: "POST" });
+    L.question = data.question || null;
+    L.noQuestionReason = data.question ? "" : String(data.reason || "no_trainable_word");
+  } catch (err) {
+    L.loadError = listeningErrorMessage(err);
+  } finally {
+    L.loading = false;
+    if (state.view === "listening") renderListening();
+  }
+}
+
+async function openListening() {
+  stopListeningSpeech();
+  state.error = "";
+  state.view = "listening";
+  state.listening = freshListening();
+  renderListening();
+  const ok = await detectListeningVoice();
+  // 语音检测通过后才创建服务端题目（避免生成无法使用的遗留题目快照）
+  if (ok && state.view === "listening") await fetchListeningQuestion();
+}
+
+async function retryListeningVoice() {
+  const ok = await detectListeningVoice();
+  if (ok && state.view === "listening" && !state.listening.question) await fetchListeningQuestion();
+}
+
+function selectListeningOption(optionId) {
+  const L = state.listening;
+  if (!L.question || L.result || L.submitting) return;
+  L.selected = String(optionId || "");
+  L.submitError = "";
+  renderListening();
+}
+
+async function submitListeningAnswer() {
+  const L = state.listening;
+  const q = L.question;
+  if (!q || L.submitting || L.result) return;
+  if (!L.played) {
+    L.submitError = "先点「播放单词」听一遍，听到了再提交。";
+    renderListening();
+    return;
+  }
+  if (!L.selected) {
+    L.submitError = "先选一个你听到的单词。";
+    renderListening();
+    return;
+  }
+  if (!L.attemptId) L.attemptId = newAttemptId(); // 稳定 ID：失败重试复用同一个
+  L.submitting = true;
+  L.submitError = "";
+  state.submitting = true; // 沿用 D2-5-2 提交挂起锁定语义
+  renderListening();
+  try {
+    const data = await apiFetch(`/listening/answer?child_id=${encodeURIComponent(LISTENING_CHILD_ID)}`, {
+      method: "POST",
+      body: JSON.stringify({ attempt_id: L.attemptId, qid: q.qid, selected_option_id: L.selected }),
+    });
+    L.result = data.result || null;
+  } catch (err) {
+    L.submitError = listeningErrorMessage(err); // 保留同一个 attempt_id 供重试
+  } finally {
+    L.submitting = false;
+    state.submitting = false;
+    if (state.view === "listening") renderListening();
+  }
+}
+
+function nextListeningQuestion() {
+  if (state.listening.submitting) return;
+  fetchListeningQuestion();
+}
+
+function renderListeningQuestion(L) {
+  const q = L.question;
+  const locked = L.submitting;
+  const optionButtons = (q.options || []).map((opt) => {
+    const id = String(opt.id || "");
+    const chosen = L.selected === id;
+    const disabled = locked || !!L.result || !L.played;
+    return `<button class="listening-option${chosen ? " selected" : ""}" type="button"` +
+      ` data-action="listening-select" data-option-id="${escapeHtml(id)}"${disabled ? " disabled" : ""}>` +
+      `<span class="listening-option-id">${escapeHtml(id)}</span>` +
+      `<span class="listening-option-text">${escapeHtml(opt.text)}</span></button>`;
+  }).join("");
+  let playLabel = "播放单词";
+  if (L.playing) playLabel = "正在朗读…";
+  else if (L.playError) playLabel = "重新播放";
+  else if (L.played) playLabel = "再听一遍";
+  const playBtn = `<button class="primary-btn" type="button" data-action="listening-play"` +
+    `${locked || L.result || L.playing ? " disabled" : ""}>${escapeHtml(playLabel)}</button>`;
+  const hint = !L.played && !L.result
+    ? `<p class="listening-hint">先点「播放单词」听一遍，听到后再选答案。</p>` : "";
+  const submitBtn = L.result ? "" :
+    `<button class="primary-btn" type="button" data-action="listening-submit"` +
+    `${locked || !L.played || !L.selected ? " disabled" : ""}>${locked ? "正在提交…" : "提交答案"}</button>`;
+  let resultHtml = "";
+  if (L.result) {
+    const correctId = String(L.result.correct_option_id || "");
+    const correctOpt = (q.options || []).find((o) => String(o.id) === correctId);
+    const correctText = correctOpt ? String(correctOpt.text || "") : "";
+    resultHtml = `<div class="listening-result card" data-listening-result="${L.result.is_correct ? "correct" : "wrong"}">` +
+      `<p class="listening-result-title">${L.result.is_correct ? "答对了！" : "这次没听对。"}</p>` +
+      `<p>正确的单词是：<strong>${escapeHtml(correctText)}</strong>（选项 ${escapeHtml(correctId)}）</p>` +
+      `<p class="listening-meta">这次作答已计入单词训练进度。</p></div>` +
+      `<div class="listening-actions"><button class="primary-btn" type="button" data-action="listening-next"` +
+      `${locked ? " disabled" : ""}>下一题</button></div>`;
+  }
+  return `<section class="listening-card card" data-listening-view>` +
+    `<p class="listening-prompt">${escapeHtml(q.prompt || "听发音，选出听到的单词")}</p>` +
+    `<div class="listening-actions">${playBtn}</div>` +
+    `${L.playError ? `<div class="error-banner" role="alert">${escapeHtml(L.playError)}</div>` : ""}` +
+    `${hint}` +
+    `<div class="listening-options">${optionButtons}</div>` +
+    `${L.submitError ? `<div class="error-banner" role="alert">${escapeHtml(L.submitError)}</div>` : ""}` +
+    `<div class="listening-actions">${submitBtn}</div>` +
+    `${resultHtml}</section>`;
+}
+
+function renderListening() {
+  const L = state.listening;
+  const parts = [];
+  parts.push(`<div class="listening-head">` +
+    `<button class="back-link" type="button" data-action="home"${L.submitting ? " disabled" : ""}>← 返回小书房</button>` +
+    `<h2>听力训练 · 听音选词</h2>` +
+    `<p class="listening-note">做听力题会计入单词训练：答对可能推进这个词的复习间隔，答错会进入错题和重练。` +
+    `听力不是独立统计的活动。</p></div>`);
+  if (L.voiceChecking) {
+    parts.push(`<div class="empty-state card">正在检查本机语音…</div>`);
+  } else if (L.voiceReady === false) {
+    parts.push(`<div class="error-banner" role="alert">${escapeHtml(L.voiceError || "没有找到可用的英文语音。")}</div>` +
+      `<div class="listening-actions"><button class="secondary-btn" type="button" data-action="listening-recheck">重新检测语音</button></div>`);
+  } else if (L.loading) {
+    parts.push(`<div class="empty-state card">正在取题…</div>`);
+  } else if (L.loadError) {
+    parts.push(`<div class="error-banner" role="alert">${escapeHtml(L.loadError)}</div>` +
+      `<div class="listening-actions"><button class="secondary-btn" type="button" data-action="listening-next">重新取题</button></div>`);
+  } else if (!L.question) {
+    const text = L.noQuestionReason === "no_trainable_word"
+      ? "可以练习的单词还不够（至少需要 4 个），先去学几个新词再来听音吧。"
+      : "暂时没有题目，请稍后再试。";
+    parts.push(`<div class="empty-state card">${escapeHtml(text)}</div>` +
+      `<div class="listening-actions"><button class="secondary-btn" type="button" data-action="listening-next">重新取题</button></div>`);
+  } else {
+    parts.push(renderListeningQuestion(L));
+  }
+  app.innerHTML = parts.join("");
+}
+
 app.addEventListener("click", (event) => {
   if (state.submitting) return;
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
+  // 离开听力页（切页/切题）时必须停止上一题尚未结束的朗读
+  if (state.view === "listening" && !LISTENING_ACTIONS.includes(action)) stopListeningSpeech();
   if (action === "generate-scene") generateScene(target.dataset.scene);
   else if (action === "open-story") openStory(target.dataset.storyId, target.dataset.version);
   else if (action === "open-attempt") openAttempt(target.dataset.attemptId);
@@ -1699,6 +2045,18 @@ app.addEventListener("click", (event) => {
     submitParentImport();
   } else if (action === "parent-read-file") {
     parentPickFile();
+  } else if (action === "open-listening") {
+    openListening();
+  } else if (action === "listening-play" || action === "listening-replay") {
+    speakListeningWord();
+  } else if (action === "listening-select") {
+    selectListeningOption(target.dataset.optionId);
+  } else if (action === "listening-submit") {
+    submitListeningAnswer();
+  } else if (action === "listening-next") {
+    nextListeningQuestion();
+  } else if (action === "listening-recheck") {
+    retryListeningVoice();
   }
 });
 
@@ -1742,6 +2100,7 @@ app.addEventListener("change", (event) => {
 
 brandHome.addEventListener("click", () => {
   if (state.submitting) return;
+  stopListeningSpeech(); // 离开听力页时停止未结束的朗读
   state.error = "";
   state.view = "home";
   state.story = null;

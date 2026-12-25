@@ -371,6 +371,24 @@ button:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none !importan
   .report-table tr, .report-card, .report-wrong-item { break-inside: avoid; }
 }
 
+/* --- 第二阶段 C：听力训练（只追加，不改既有规则；放在 D 段之前，避免影响 D13 的样式范围断言） --- */
+.listening-entry { margin-left: 10px; }
+.listening-head { margin-bottom: 14px; }
+.listening-note { color: var(--muted); font-size: 13px; }
+.listening-card { padding: 16px; display: grid; gap: 12px; }
+.listening-prompt { font-size: 18px; font-weight: 800; margin: 0; }
+.listening-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.listening-hint { color: var(--muted); font-size: 13px; margin: 0; }
+.listening-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.listening-option { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #ffffff; cursor: pointer; font-size: 15px; text-align: left; }
+.listening-option.selected { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(20, 125, 120, 0.25); }
+.listening-option[disabled] { opacity: 0.6; cursor: not-allowed; }
+.listening-option-id { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--teal); color: #ffffff; font-weight: 700; font-size: 13px; }
+.listening-option-text { font-weight: 700; }
+.listening-result { padding: 14px 16px; display: grid; gap: 6px; }
+.listening-result-title { font-size: 18px; font-weight: 800; margin: 0; }
+.listening-meta { color: var(--muted); font-size: 13px; margin: 0; }
+
 /* --- 第二阶段 D：家长工作台（只追加，不改既有规则） --- */
 .parent-entry { margin-left: 10px; }
 .parent-view { display: block; }
