@@ -1,0 +1,130 @@
+/* H3-1 共享样式（开发演示） */
+page {
+  background: #f5f6f8;
+  color: #1f2329;
+  font-size: 30rpx;
+  line-height: 1.6;
+}
+
+.demo-banner {
+  background: #fff4e5;
+  color: #8a5300;
+  border: 2rpx solid #ffd591;
+  border-radius: 12rpx;
+  padding: 16rpx 20rpx;
+  margin: 20rpx 24rpx;
+  font-size: 26rpx;
+}
+
+.card {
+  background: #ffffff;
+  border-radius: 16rpx;
+  padding: 24rpx;
+  margin: 20rpx 24rpx;
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
+}
+
+.title {
+  font-size: 34rpx;
+  font-weight: 600;
+  margin-bottom: 12rpx;
+}
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  margin: 24rpx 24rpx 8rpx;
+  color: #1f2329;
+}
+
+.muted {
+  color: #8a8a8a;
+  font-size: 26rpx;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12rpx 0;
+  border-bottom: 2rpx solid #f0f0f0;
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.btn {
+  background: #2f6fed;
+  color: #ffffff;
+  border-radius: 12rpx;
+  padding: 16rpx 28rpx;
+  font-size: 28rpx;
+  text-align: center;
+}
+
+.btn.ghost {
+  background: #ffffff;
+  color: #2f6fed;
+  border: 2rpx solid #2f6fed;
+}
+
+.btn.disabled {
+  background: #c9cdd4;
+  color: #ffffff;
+}
+
+.state-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin: 20rpx 24rpx;
+}
+
+.state-chip {
+  background: #ffffff;
+  border: 2rpx solid #e5e6eb;
+  border-radius: 999rpx;
+  padding: 8rpx 20rpx;
+  font-size: 24rpx;
+  color: #4e5969;
+}
+
+.state-chip.active {
+  border-color: #2f6fed;
+  color: #2f6fed;
+}
+
+.empty {
+  text-align: center;
+  color: #8a8a8a;
+  padding: 60rpx 24rpx;
+  font-size: 28rpx;
+}
+
+.error {
+  background: #ffece8;
+  color: #a8071a;
+  border: 2rpx solid #ffccc7;
+  border-radius: 12rpx;
+  padding: 24rpx;
+  margin: 20rpx 24rpx;
+  font-size: 28rpx;
+}
+
+.loading {
+  text-align: center;
+  color: #4e5969;
+  padding: 60rpx 24rpx;
+  font-size: 28rpx;
+}
+
+.tag {
+  display: inline-block;
+  background: #e8f3ff;
+  color: #2f6fed;
+  border-radius: 8rpx;
+  padding: 4rpx 12rpx;
+  font-size: 22rpx;
+  margin-right: 12rpx;
+}

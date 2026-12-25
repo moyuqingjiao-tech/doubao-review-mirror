@@ -1,0 +1,64 @@
+<view class="demo-banner">开发演示（H3-1）：报告为虚拟数据，未请求网关；days 固定三档（7 天 / 30 天 / 全部）</view>
+
+<view class="state-bar">
+  <view wx:for="{{ranges}}" wx:key="key" class="state-chip {{range===item.key?'active':''}}" data-key="{{item.key}}" bindtap="setRange">{{item.label}}</view>
+</view>
+
+<view class="state-bar">
+  <view class="state-chip {{view==='normal'?'active':''}}" data-view="normal" bindtap="setView">正常</view>
+  <view class="state-chip {{view==='loading'?'active':''}}" data-view="loading" bindtap="setView">加载中</view>
+  <view class="state-chip {{view==='empty'?'active':''}}" data-view="empty" bindtap="setView">空数据</view>
+  <view class="state-chip {{view==='error'?'active':''}}" data-view="error" bindtap="setView">错误</view>
+</view>
+
+<view wx:if="{{view==='loading'}}" class="loading">加载中…（演示态）</view>
+<view wx:elif="{{view==='error'}}" class="error">报告加载失败：演示错误态。真实环境提示「报告加载失败，请重试」。</view>
+<view wx:elif="{{view==='empty'}}" class="empty">暂无学习数据（演示空态）</view>
+
+<block wx:elif="{{report}}">
+  <view class="card">
+    <view class="title">学习概览</view>
+    <view class="muted">{{windowText}}</view>
+    <view class="row"><text>练习次数</text><text class="muted">{{report.overview.attempts}}</text></view>
+    <view class="row"><text>答对 / 总题</text><text class="muted">{{report.overview.correct}} / {{report.overview.total}}</text></view>
+    <view class="row"><text>正确率</text><text class="muted">{{accuracyText}}</text></view>
+    <view class="row"><text>读过的故事</text><text class="muted">{{report.overview.stories_read}}</text></view>
+    <view class="row"><text>累计词数</text><text class="muted">{{report.overview.words_read}}</text></view>
+    <view class="row"><text>数据是否完整</text><text class="muted">{{report.overview.partial ? '不完整' : '完整'}}</text></view>
+    <view class="muted" wx:if="{{report.overview.partial}}">提示：统计窗口内部分数据缺失（演示）</view>
+  </view>
+
+  <view class="card">
+    <view class="title">每日</view>
+    <view wx:if="{{report.daily.length===0}}" class="empty">暂无每日数据</view>
+    <view wx:for="{{report.daily}}" wx:key="date" class="row">
+      <text>{{item.date}}</text>
+      <text class="muted">{{item.attempts}} 次 · {{item.correct}}/{{item.total}}</text>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="title">故事明细</view>
+    <view wx:if="{{report.stories.length===0}}" class="empty">暂无故事明细</view>
+    <view wx:for="{{report.stories}}" wx:key="story_key" class="row">
+      <text>{{item.story_title}}</text>
+      <text class="muted">最高 {{item.best_score}}/{{item.total}} · {{item.attempts}} 次</text>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="title">错题</view>
+    <view wx:if="{{report.wrong_questions.length===0}}" class="empty">没有错题</view>
+    <view wx:for="{{report.wrong_questions}}" wx:key="question_text" class="result-item">
+      <view class="muted">{{item.question_text}}</view>
+      <view class="muted">错 {{item.wrong_count}} 次 / 共答 {{item.answered_count}} 次 · 上次选 {{item.last_selected_option}} · 正确 {{item.correct_option}}</view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="title">说明</view>
+    <view class="muted">{{report.notes.explain}}</view>
+    <view class="muted">{{report.explain}}</view>
+    <view class="muted">星星：{{report.profile.stars}} · {{report.notes.stars}}</view>
+  </view>
+</block>

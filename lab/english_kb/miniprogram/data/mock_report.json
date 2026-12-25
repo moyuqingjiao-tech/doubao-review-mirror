@@ -1,0 +1,70 @@
+{
+  "_note": "H3-1 虚拟数据（报告页三档）。字段口径对齐 GET /api/reading/report；'all' 对应不传 days。全部为演示用虚构数据，不含 child_id。",
+  "7": {
+    "window": { "days": 7, "since": "2026-12-19", "until": "2026-12-25" },
+    "notes": { "undated": 0, "explain": "虚拟数据，仅用于 H3-1 界面演示", "stars": "星星规则见「我的」页" },
+    "profile": { "avatar_id": "avatar_fox", "theme_id": "theme_sky", "companion_id": "companion_owl", "stars": 12, "star_rule": "每完成一篇阅读并答对一半以上题目得 1 颗星" },
+    "overview": { "attempts": 2, "correct": 3, "total": 4, "accuracy": 0.75, "stories_read": 2, "words_read": 48, "partial": false, "last_submitted_at": "2026-12-24T19:20:00", "undated_attempts": 0, "future_attempts": 0 },
+    "daily": [
+      { "date": "2026-12-23", "attempts": 1, "correct": 2, "total": 2 },
+      { "date": "2026-12-24", "attempts": 1, "correct": 1, "total": 2 }
+    ],
+    "stories": [
+      { "story_key": "demo_kite", "story_title": "Mia and the Red Kite", "scene_id": "garden", "attempts": 1, "best_score": 1, "last_score": 1, "total": 2, "first_submitted_at": "2026-12-24T19:20:00", "last_submitted_at": "2026-12-24T19:20:00", "word_count": 27 },
+      { "story_key": "demo_bakery", "story_title": "Ben's Bread Stall", "scene_id": "town", "attempts": 1, "best_score": 2, "last_score": 2, "total": 2, "first_submitted_at": "2026-12-23T18:05:00", "last_submitted_at": "2026-12-23T18:05:00", "word_count": 21 }
+    ],
+    "wrong_questions": [
+      { "story_key": "demo_kite", "question_id": "q2", "question_text": "What colour is the kite?", "wrong_count": 1, "answered_count": 1, "last_selected_option": "Blue", "correct_option": "Red" }
+    ],
+    "explain": "虚拟数据：仅用于 H3-1 界面演示"
+  },
+  "30": {
+    "window": { "days": 30, "since": "2026-11-26", "until": "2026-12-25" },
+    "notes": { "undated": 0, "explain": "虚拟数据，仅用于 H3-1 界面演示", "stars": "星星规则见「我的」页" },
+    "profile": { "avatar_id": "avatar_fox", "theme_id": "theme_sky", "companion_id": "companion_owl", "stars": 12, "star_rule": "每完成一篇阅读并答对一半以上题目得 1 颗星" },
+    "overview": { "attempts": 5, "correct": 8, "total": 10, "accuracy": 0.8, "stories_read": 3, "words_read": 116, "partial": false, "last_submitted_at": "2026-12-24T19:20:00", "undated_attempts": 0, "future_attempts": 0 },
+    "daily": [
+      { "date": "2026-12-05", "attempts": 1, "correct": 2, "total": 2 },
+      { "date": "2026-12-12", "attempts": 1, "correct": 1, "total": 2 },
+      { "date": "2026-12-18", "attempts": 1, "correct": 2, "total": 2 },
+      { "date": "2026-12-23", "attempts": 1, "correct": 2, "total": 2 },
+      { "date": "2026-12-24", "attempts": 1, "correct": 1, "total": 2 }
+    ],
+    "stories": [
+      { "story_key": "demo_kite", "story_title": "Mia and the Red Kite", "scene_id": "garden", "attempts": 2, "best_score": 2, "last_score": 1, "total": 2, "first_submitted_at": "2026-12-12T19:00:00", "last_submitted_at": "2026-12-24T19:20:00", "word_count": 27 },
+      { "story_key": "demo_bakery", "story_title": "Ben's Bread Stall", "scene_id": "town", "attempts": 2, "best_score": 2, "last_score": 2, "total": 2, "first_submitted_at": "2026-12-05T18:30:00", "last_submitted_at": "2026-12-23T18:05:00", "word_count": 21 },
+      { "story_key": "demo_rain", "story_title": "Rain on the Window", "scene_id": "home", "attempts": 1, "best_score": 1, "last_score": 1, "total": 2, "first_submitted_at": "2026-12-18T20:10:00", "last_submitted_at": "2026-12-18T20:10:00", "word_count": 24 }
+    ],
+    "wrong_questions": [
+      { "story_key": "demo_kite", "question_id": "q2", "question_text": "What colour is the kite?", "wrong_count": 1, "answered_count": 2, "last_selected_option": "Blue", "correct_option": "Red" },
+      { "story_key": "demo_rain", "question_id": "q1", "question_text": "What is the weather like?", "wrong_count": 1, "answered_count": 1, "last_selected_option": "Sunny", "correct_option": "Rainy" }
+    ],
+    "explain": "虚拟数据：仅用于 H3-1 界面演示"
+  },
+  "all": {
+    "window": { "days": null, "since": null, "until": "2026-12-25" },
+    "notes": { "undated": 0, "explain": "虚拟数据，仅用于 H3-1 界面演示", "stars": "星星规则见「我的」页" },
+    "profile": { "avatar_id": "avatar_fox", "theme_id": "theme_sky", "companion_id": "companion_owl", "stars": 12, "star_rule": "每完成一篇阅读并答对一半以上题目得 1 颗星" },
+    "overview": { "attempts": 7, "correct": 11, "total": 14, "accuracy": 0.7857, "stories_read": 4, "words_read": 164, "partial": true, "last_submitted_at": "2026-12-24T19:20:00", "undated_attempts": 0, "future_attempts": 0 },
+    "daily": [
+      { "date": "2026-11-30", "attempts": 1, "correct": 1, "total": 2 },
+      { "date": "2026-12-05", "attempts": 1, "correct": 2, "total": 2 },
+      { "date": "2026-12-12", "attempts": 1, "correct": 1, "total": 2 },
+      { "date": "2026-12-18", "attempts": 1, "correct": 2, "total": 2 },
+      { "date": "2026-12-23", "attempts": 1, "correct": 2, "total": 2 },
+      { "date": "2026-12-24", "attempts": 1, "correct": 1, "total": 2 }
+    ],
+    "stories": [
+      { "story_key": "demo_kite", "story_title": "Mia and the Red Kite", "scene_id": "garden", "attempts": 2, "best_score": 2, "last_score": 1, "total": 2, "first_submitted_at": "2026-12-12T19:00:00", "last_submitted_at": "2026-12-24T19:20:00", "word_count": 27 },
+      { "story_key": "demo_bakery", "story_title": "Ben's Bread Stall", "scene_id": "town", "attempts": 2, "best_score": 2, "last_score": 2, "total": 2, "first_submitted_at": "2026-12-05T18:30:00", "last_submitted_at": "2026-12-23T18:05:00", "word_count": 21 },
+      { "story_key": "demo_rain", "story_title": "Rain on the Window", "scene_id": "home", "attempts": 1, "best_score": 1, "last_score": 1, "total": 2, "first_submitted_at": "2026-12-18T20:10:00", "last_submitted_at": "2026-12-18T20:10:00", "word_count": 24 },
+      { "story_key": "demo_bus", "story_title": "The Early Bus", "scene_id": "town", "attempts": 2, "best_score": 2, "last_score": 2, "total": 2, "first_submitted_at": "2026-11-30T07:40:00", "last_submitted_at": "2026-11-30T07:55:00", "word_count": 26 }
+    ],
+    "wrong_questions": [
+      { "story_key": "demo_kite", "question_id": "q2", "question_text": "What colour is the kite?", "wrong_count": 1, "answered_count": 2, "last_selected_option": "Blue", "correct_option": "Red" },
+      { "story_key": "demo_rain", "question_id": "q1", "question_text": "What is the weather like?", "wrong_count": 1, "answered_count": 1, "last_selected_option": "Sunny", "correct_option": "Rainy" },
+      { "story_key": "demo_bus", "question_id": "q2", "question_text": "Who sits near the window?", "wrong_count": 1, "answered_count": 2, "last_selected_option": "A teacher", "correct_option": "A student" }
+    ],
+    "explain": "虚拟数据：仅用于 H3-1 界面演示；partial=true 表示统计窗口内数据不完整"
+  }
+}

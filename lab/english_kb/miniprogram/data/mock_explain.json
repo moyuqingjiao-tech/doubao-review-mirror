@@ -1,0 +1,85 @@
+{
+  "_note": "H3-1 虚拟数据（查词/句解）。字段口径对齐 POST /api/reading/explain/word 与 /explain/sentence 的响应。words 键为小写词形；sentences 键为 '<story_id>:<sent_idx>'。",
+  "words": {
+    "kite": {
+      "source": "local",
+      "lemma": "kite",
+      "pos": "n.",
+      "meaning_zh": "风筝",
+      "context_meaning_zh": "这里指 Mia 手里那只红色的风筝",
+      "degraded": false,
+      "degraded_reason": null,
+      "cached": false
+    },
+    "tightly": {
+      "source": "local",
+      "lemma": "tight",
+      "pos": "adv.",
+      "meaning_zh": "紧紧地",
+      "context_meaning_zh": "这里指她把风筝线抓得很紧",
+      "degraded": false,
+      "degraded_reason": null,
+      "cached": false
+    },
+    "string": {
+      "source": "ai",
+      "lemma": "string",
+      "pos": "n.",
+      "meaning_zh": "细绳；线",
+      "context_meaning_zh": "（演示降级）AI 讲解暂不可用，先给出词表释义",
+      "degraded": true,
+      "degraded_reason": "ai_unavailable",
+      "cached": false
+    },
+    "stall": {
+      "source": "local",
+      "lemma": "stall",
+      "pos": "n.",
+      "meaning_zh": "摊位",
+      "context_meaning_zh": "这里指 Ben 卖面包的摊位",
+      "degraded": false,
+      "degraded_reason": null,
+      "cached": false
+    },
+    "loaves": {
+      "source": "local",
+      "lemma": "loaf",
+      "pos": "n.",
+      "meaning_zh": "一条面包（复数 loaves）",
+      "context_meaning_zh": "这里指他卖出的六条面包",
+      "degraded": false,
+      "degraded_reason": null,
+      "cached": false
+    }
+  },
+  "words_default": {
+    "source": "ai",
+    "lemma": "",
+    "pos": "",
+    "meaning_zh": "（演示）虚拟释义",
+    "context_meaning_zh": "（演示）虚拟语境释义",
+    "degraded": false,
+    "degraded_reason": null,
+    "cached": false
+  },
+  "sentences": {
+    "DEMO-S1:0": {
+      "explanation_zh": "（演示）主语 Mia，谓语 runs，into the garden 表示跑进花园。",
+      "translation_zh": "（演示）Mia 跑进花园。",
+      "degraded": false,
+      "cached": false
+    },
+    "DEMO-S1:2": {
+      "explanation_zh": "（演示）Don't let go of the string! 是祈使句，let go of 表示放开。",
+      "translation_zh": "（演示）别放开风筝线！",
+      "degraded": false,
+      "cached": false
+    }
+  },
+  "sentences_default": {
+    "explanation_zh": "（演示）虚拟句解：先找主语和谓语，再看修饰成分。",
+    "translation_zh": "（演示）虚拟翻译",
+    "degraded": false,
+    "cached": false
+  }
+}

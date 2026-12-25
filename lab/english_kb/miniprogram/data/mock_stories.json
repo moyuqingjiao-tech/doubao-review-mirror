@@ -1,0 +1,59 @@
+{
+  "_note": "H3-1 虚拟数据（故事详情）。字段口径对齐 GET /api/reading/stories/<id>：不包含 correct_option 与 evidence（服务端隐藏字段，客户端不得持有）。",
+  "DEMO-S1": {
+    "story": {
+      "story_id": "DEMO-S1",
+      "version": 1,
+      "story_key": "demo_kite",
+      "scene_id": "garden",
+      "title": "Mia and the Red Kite",
+      "text": "Mia runs into the garden. The wind is strong today. Don't let go of the string! She holds the red kite tightly. It flies above the trees.",
+      "word_count": 27,
+      "new_words": [
+        { "word": "kite", "meaning": "风筝", "count": 1 },
+        { "word": "tightly", "meaning": "紧紧地", "count": 1 },
+        { "word": "string", "meaning": "（风筝）线", "count": 1 }
+      ],
+      "questions": [
+        {
+          "question_id": "q1",
+          "question": "Where does Mia run?",
+          "options": ["Into the garden", "Into the house", "To the river"]
+        },
+        {
+          "question_id": "q2",
+          "question": "What colour is the kite?",
+          "options": ["Blue", "Red", "Yellow"]
+        }
+      ]
+    }
+  },
+  "DEMO-S2": {
+    "story": {
+      "story_id": "DEMO-S2",
+      "version": 2,
+      "story_key": "demo_bakery",
+      "scene_id": "town",
+      "title": "Ben's Bread Stall",
+      "text": "Ben opens his bread stall at seven. The oven is warm. He sells six loaves. A girl buys one and smiles.",
+      "word_count": 21,
+      "new_words": [
+        { "word": "stall", "meaning": "摊位", "count": 1 },
+        { "word": "loaf", "meaning": "一条面包", "count": 1 },
+        { "word": "oven", "meaning": "烤箱", "count": 1 }
+      ],
+      "questions": [
+        {
+          "question_id": "q1",
+          "question": "When does Ben open the stall?",
+          "options": ["At six", "At seven", "At eight"]
+        },
+        {
+          "question_id": "q2",
+          "question": "How many loaves does he sell?",
+          "options": ["Four", "Six", "Ten"]
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
-# PHASE2_H3：微信小程序实施设计（独立设计稿｜未获实现授权）
+# PHASE2_H3：微信小程序实施设计（v1.1｜设计主体通过，H3-1 已授权）
 
-状态：**设计稿，H3 实现未授权**。本稿只做实施设计，不写任何小程序代码，不修改任何冻结文件。
+状态：**设计稿 v1.1**。GPT 裁定 `H3-DESIGN-V1-9a6378a`（2026-12-25）：**H3 设计主体通过，正式授权 H3-1**；**H3-2、H3-3 仍未授权**。本稿本身不写小程序代码，不修改任何冻结文件。
 日期：2026-12-25
 作者：豆包（主控/执行）；审查：GPT（决策主导）、Gemini（二审）
 上游基线：
@@ -9,7 +9,7 @@
 - **H2 冻结**：镜像 `7237c0757182de80af0e40f042e1bcb40e731fc7`（GPT 裁定 `H2-VERIFY-V3-7237c07`：H2 虚拟数据环境安全验证正式通过并冻结；冻结后除发现真实缺陷并获单独授权外，不得修改 H2 及既有冻结文件）
 - E 冻结：`ccbe15ecdb4a180ce3b841390c395fd0ec19dcd2`（未改动）
 
-授权边界（GPT `H2-VERIFY-V3` 裁定）：允许准备本设计稿；**不授权开始小程序代码实现**；H3-1/H3-2/H3-3 需在设计审查后逐级单独授权；继续禁止真实微信接口与真实 AppSecret、正式公网部署、真实儿童数据迁移、备份系统正式实现、未经授权修改冻结文件。家长尚未回答「是否同意孩子数据上公网」，视为**未授权**。
+授权边界（GPT `H3-DESIGN-V1-9a6378a` 裁定，2026-12-25）：**H3-1 已授权**，范围＝仅新增 `lab/english_kb/miniprogram/**`（四页面静态 UI、认证前置态静态页面、虚拟 JSON 数据、页面导航、加载/空态/错误态、`utils/tokenize.js` 与 `utils/attempt.js` 纯函数及单元测试、README、HUI 验收）。H3-1 **禁止**：`wx.request` 访问 H 网关、真实 `wx.login`、Mock 登录/配对/令牌流程实际运行、创建或保存真实令牌、`wx.setStorage`/`wx.setStorageSync`、修改 H2 及其他冻结文件、使用真实儿童数据、公网部署与真机公网联调。**H3-2、H3-3、真实微信接口、真实 AppSecret、正式公网部署、真实儿童数据迁移、备份系统正式实现仍全部未授权。**家长尚未回答「是否同意孩子数据上公网」，视为**未授权**。本裁定不改变 H2 冻结状态。
 
 ## 0. 本稿定位
 
@@ -97,15 +97,18 @@
 
 ### 4.3 请求字段与校验要求（服务端严格校验，客户端必须先自检）
 
-| 端点 | 允许字段 | 校验要点 |
-| --- | --- | --- |
-| `POST /api/reading/answers` | `attempt_id, story_id, story_version, answers, child_id` | `attempt_id` 匹配 `^[A-Za-z0-9_-]{8,64}$`；`story_version` 为 ≥1 的整数（布尔值拒绝）；`answers` 必须是数组且**长度等于题目数**；每项**只能**含 `question_id` 与 `selected_option`；`question_id` 必须存在且不重复；`selected_option` 必须是该题 `options` 之一；故事必须为已发布版本 |
-| `POST /api/reading/explain/word` | `child_id, story_id, story_version, token_idx, word, need_context` | `token_idx` 必须落在服务端 token 序列内；`word` 归一化（撇号统一＋大小写不敏感）后必须等于该 token 的 surface；`need_context` 必须是布尔 |
-| `POST /api/reading/explain/sentence` | `child_id, story_id, story_version, sent_idx, sentence` | `sent_idx` 必须落在服务端句子序列内；`sentence` 归一化空白后必须与该句一致 |
-| `GET /api/reading/report` | `days`（query） | 纯数字、范围内、**只能出现一次** |
-| 其余 GET | 无业务参数 | 不传 `child_id`（网关注入） |
+**字段分两层，不得混用（v1.1 按 GPT 裁定修订）：**
+- **客户端请求字段**＝小程序 → H 网关：只允许下表「客户端请求字段」列，**一律不含 `child_id`**；小程序代码中不得出现手工设置 `child_id` 的业务请求逻辑。
+- **网关转发字段**＝H 网关 → 冻结业务服务：网关剥离客户端任何 `child_id` 后，按会话注入 `child_id`（`default`），下表「网关转发字段」列仅说明服务端实际收到的字段集合。
 
-> 说明：网关会**剥离**客户端 `child_id` 并按会话注入 `default`；小程序端一律不传该字段。
+| 端点 | 客户端请求字段（小程序→网关） | 网关转发字段（网关→冻结业务服务） | 校验要点 |
+| `POST /api/reading/answers` | `attempt_id, story_id, story_version, answers` | `attempt_id, story_id, story_version, answers, child_id`（`child_id` 由网关注入） | `attempt_id` 匹配 `^[A-Za-z0-9_-]{8,64}$`；`story_version` 为 ≥1 的整数（布尔值拒绝）；`answers` 必须是数组且**长度等于题目数**；每项**只能**含 `question_id` 与 `selected_option`；`question_id` 必须存在且不重复；`selected_option` 必须是该题 `options` 之一；故事必须为已发布版本 |
+| `POST /api/reading/explain/word` | `story_id, story_version, token_idx, word, need_context` | `child_id, story_id, story_version, token_idx, word, need_context`（`child_id` 由网关注入） | `token_idx` 必须落在服务端 token 序列内；`word` 归一化（撇号统一＋大小写不敏感）后必须等于该 token 的 surface；`need_context` 必须是布尔 |
+| `POST /api/reading/explain/sentence` | `story_id, story_version, sent_idx, sentence` | `child_id, story_id, story_version, sent_idx, sentence`（`child_id` 由网关注入） | `sent_idx` 必须落在服务端句子序列内；`sentence` 归一化空白后必须与该句一致 |
+| `GET /api/reading/report` | `days`（query） | 无（query 原样透传，`child_id` 由网关注入） | 纯数字、范围内、**只能出现一次** |
+| 其余 GET | 无业务参数 | 无（`child_id` 由网关注入） | 不传 `child_id`（网关注入） |
+
+> 说明（v1.1）：网关会**剥离**客户端 `child_id` 并按会话注入 `default`；**小程序端一律不传该字段**，显式传不一致值会 403 `auth_child_id_forbidden`，视为小程序缺陷。上表「网关转发字段」仅供理解服务端契约，不是小程序可以发送的字段。
 
 ### 4.4 响应字段（提交与结果）
 
@@ -237,3 +240,8 @@ lab/english_kb/miniprogram/
 5. **真机不可用**：本阶段只能在开发者工具模拟器内验收。
 6. **网关限速为全局来源键**：虚拟阶段可接受；公网前必须完成可信来源限速设计（H2 已列为正式部署阻断项）。
 7. **哈希密钥同文件**：H2 已列为正式阶段阻断项（需移出状态文件并改用 HMAC），本阶段不涉及。
+
+## 11. 修订记录
+
+- **v1.1（2026-12-25）**：按 GPT `H3-DESIGN-V1-9a6378a` 裁定修订。①标题与状态更新为「设计主体通过、H3-1 已授权、H3-2/H3-3 未授权」，并写入 H3-1 授权范围与禁止项；②**修正 §4.3 字段表的口径冲突**：原表把 `child_id` 列在「允许字段」中，与 §3/§4.1「小程序一律不传 `child_id`」矛盾；现拆为「客户端请求字段（小程序→网关，不含 `child_id`）」与「网关转发字段（网关→冻结业务服务，`child_id` 由网关注入）」两列，并明确小程序代码不得出现手工设置 `child_id` 的业务请求逻辑。该项为 GPT 指定「必须在 H3-2 开始前修正」，现已提前完成，不构成 H3-1 阻断项。
+- **v1（2026-12-25）**：首版设计稿，镜像 `9a6378a6ad744ff70dfde09916c64fbb35edc820`（GPT 审查基线）。

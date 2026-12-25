@@ -1,0 +1,30 @@
+/* 阅读页（开发演示） */
+.sentence {
+  padding: 8rpx 0;
+  line-height: 1.9;
+}
+
+.token {
+  color: #1f2329;
+  border-bottom: 2rpx dashed #c9cdd4;
+}
+
+.option {
+  border: 2rpx solid #e5e6eb;
+  border-radius: 12rpx;
+  padding: 16rpx 20rpx;
+  margin-top: 12rpx;
+  font-size: 28rpx;
+  color: #1f2329;
+}
+
+.option.selected {
+  border-color: #2f6fed;
+  background: #e8f3ff;
+  color: #2f6fed;
+}
+
+.result-item {
+  padding: 12rpx 0;
+  border-top: 2rpx solid #f0f0f0;
+}

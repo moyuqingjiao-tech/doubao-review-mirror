@@ -1,0 +1,10 @@
+/* 认证前置态（静态演示） */
+.pair-code-demo {
+  border: 2rpx dashed #c9cdd4;
+  border-radius: 12rpx;
+  padding: 24rpx;
+  margin: 20rpx 0;
+  text-align: center;
+  color: #8a8a8a;
+  font-size: 26rpx;
+}

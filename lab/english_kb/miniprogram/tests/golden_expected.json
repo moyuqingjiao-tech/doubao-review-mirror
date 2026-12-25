@@ -1,0 +1,647 @@
+{
+  "generated_by": "miniprogram/tests/gen_golden.py",
+  "authority": "lab/english_kb/reading_explain.py tokenize / split_sentences",
+  "frozen_sha256": {
+    "reading_explain.py": "adffdbc17417dd9aa85a2de44700ee27d5a6eef4a91c9ae8eff2746d9b1643f9",
+    "kb.py": "72f01efc6a8d4af851308eb3b443002b62e61fc2329b708c2207994faf2b7e3b",
+    "reading.py": "7b0805584bcb677b35bab244c10acba1129ab181952c6fe12ea2413af41cdd34"
+  },
+  "case_count": 19,
+  "cases": [
+    {
+      "id": "plain_words",
+      "text": "The cat sits on the mat.",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "The",
+          "start": 0,
+          "end": 3
+        },
+        {
+          "index": 1,
+          "surface": "cat",
+          "start": 4,
+          "end": 7
+        },
+        {
+          "index": 2,
+          "surface": "sits",
+          "start": 8,
+          "end": 12
+        },
+        {
+          "index": 3,
+          "surface": "on",
+          "start": 13,
+          "end": 15
+        },
+        {
+          "index": 4,
+          "surface": "the",
+          "start": 16,
+          "end": 19
+        },
+        {
+          "index": 5,
+          "surface": "mat",
+          "start": 20,
+          "end": 23
+        }
+      ],
+      "sentences": [
+        "The cat sits on the mat."
+      ]
+    },
+    {
+      "id": "contractions",
+      "text": "Don't worry, it's fine.",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "Don't",
+          "start": 0,
+          "end": 5
+        },
+        {
+          "index": 1,
+          "surface": "worry",
+          "start": 6,
+          "end": 11
+        },
+        {
+          "index": 2,
+          "surface": "it's",
+          "start": 13,
+          "end": 17
+        },
+        {
+          "index": 3,
+          "surface": "fine",
+          "start": 18,
+          "end": 22
+        }
+      ],
+      "sentences": [
+        "Don't worry, it's fine."
+      ]
+    },
+    {
+      "id": "curly_apostrophes",
+      "text": "It\u2019s Tom\u2018s book.",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "It's",
+          "start": 0,
+          "end": 4
+        },
+        {
+          "index": 1,
+          "surface": "Tom's",
+          "start": 5,
+          "end": 10
+        },
+        {
+          "index": 2,
+          "surface": "book",
+          "start": 11,
+          "end": 15
+        }
+      ],
+      "sentences": [
+        "It's Tom's book."
+      ]
+    },
+    {
+      "id": "straight_apostrophes",
+      "text": "It's Tom's book.",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "It's",
+          "start": 0,
+          "end": 4
+        },
+        {
+          "index": 1,
+          "surface": "Tom's",
+          "start": 5,
+          "end": 10
+        },
+        {
+          "index": 2,
+          "surface": "book",
+          "start": 11,
+          "end": 15
+        }
+      ],
+      "sentences": [
+        "It's Tom's book."
+      ]
+    },
+    {
+      "id": "consecutive_punctuation",
+      "text": "Wow!!! Really?? Yes...",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "Wow",
+          "start": 0,
+          "end": 3
+        },
+        {
+          "index": 1,
+          "surface": "Really",
+          "start": 7,
+          "end": 13
+        },
+        {
+          "index": 2,
+          "surface": "Yes",
+          "start": 16,
+          "end": 19
+        }
+      ],
+      "sentences": [
+        "Wow!!!",
+        "Really??",
+        "Yes..."
+      ]
+    },
+    {
+      "id": "punct_no_space",
+      "text": "Hello world.Good morning",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "Hello",
+          "start": 0,
+          "end": 5
+        },
+        {
+          "index": 1,
+          "surface": "world",
+          "start": 6,
+          "end": 11
+        },
+        {
+          "index": 2,
+          "surface": "Good",
+          "start": 12,
+          "end": 16
+        },
+        {
+          "index": 3,
+          "surface": "morning",
+          "start": 17,
+          "end": 24
+        }
+      ],
+      "sentences": [
+        "Hello world.Good morning"
+      ]
+    },
+    {
+      "id": "punct_with_space",
+      "text": "Hello world. Good morning",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "Hello",
+          "start": 0,
+          "end": 5
+        },
+        {
+          "index": 1,
+          "surface": "world",
+          "start": 6,
+          "end": 11
+        },
+        {
+          "index": 2,
+          "surface": "Good",
+          "start": 13,
+          "end": 17
+        },
+        {
+          "index": 3,
+          "surface": "morning",
+          "start": 18,
+          "end": 25
+        }
+      ],
+      "sentences": [
+        "Hello world.",
+        "Good morning"
+      ]
+    },
+    {
+      "id": "newlines",
+      "text": "Line one.\nLine two.\n\nLine three",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "Line",
+          "start": 0,
+          "end": 4
+        },
+        {
+          "index": 1,
+          "surface": "one",
+          "start": 5,
+          "end": 8
+        },
+        {
+          "index": 2,
+          "surface": "Line",
+          "start": 10,
+          "end": 14
+        },
+        {
+          "index": 3,
+          "surface": "two",
+          "start": 15,
+          "end": 18
+        },
+        {
+          "index": 4,
+          "surface": "Line",
+          "start": 21,
+          "end": 25
+        },
+        {
+          "index": 5,
+          "surface": "three",
+          "start": 26,
+          "end": 31
+        }
+      ],
+      "sentences": [
+        "Line one.",
+        "Line two.",
+        "Line three"
+      ]
+    },
+    {
+      "id": "empty",
+      "text": "",
+      "tokens": [],
+      "sentences": []
+    },
+    {
+      "id": "spaces_only",
+      "text": "   ",
+      "tokens": [],
+      "sentences": []
+    },
+    {
+      "id": "leading_trailing_ws",
+      "text": "  Hello world.  ",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "Hello",
+          "start": 2,
+          "end": 7
+        },
+        {
+          "index": 1,
+          "surface": "world",
+          "start": 8,
+          "end": 13
+        }
+      ],
+      "sentences": [
+        "Hello world."
+      ]
+    },
+    {
+      "id": "multi_sentences",
+      "text": "I like apples. She likes pears! Do you like plums? Yes I do.",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "I",
+          "start": 0,
+          "end": 1
+        },
+        {
+          "index": 1,
+          "surface": "like",
+          "start": 2,
+          "end": 6
+        },
+        {
+          "index": 2,
+          "surface": "apples",
+          "start": 7,
+          "end": 13
+        },
+        {
+          "index": 3,
+          "surface": "She",
+          "start": 15,
+          "end": 18
+        },
+        {
+          "index": 4,
+          "surface": "likes",
+          "start": 19,
+          "end": 24
+        },
+        {
+          "index": 5,
+          "surface": "pears",
+          "start": 25,
+          "end": 30
+        },
+        {
+          "index": 6,
+          "surface": "Do",
+          "start": 32,
+          "end": 34
+        },
+        {
+          "index": 7,
+          "surface": "you",
+          "start": 35,
+          "end": 38
+        },
+        {
+          "index": 8,
+          "surface": "like",
+          "start": 39,
+          "end": 43
+        },
+        {
+          "index": 9,
+          "surface": "plums",
+          "start": 44,
+          "end": 49
+        },
+        {
+          "index": 10,
+          "surface": "Yes",
+          "start": 51,
+          "end": 54
+        },
+        {
+          "index": 11,
+          "surface": "I",
+          "start": 55,
+          "end": 56
+        },
+        {
+          "index": 12,
+          "surface": "do",
+          "start": 57,
+          "end": 59
+        }
+      ],
+      "sentences": [
+        "I like apples.",
+        "She likes pears!",
+        "Do you like plums?",
+        "Yes I do."
+      ]
+    },
+    {
+      "id": "trailing_apostrophe",
+      "text": "The dogs' bones are gone.",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "The",
+          "start": 0,
+          "end": 3
+        },
+        {
+          "index": 1,
+          "surface": "dogs",
+          "start": 4,
+          "end": 8
+        },
+        {
+          "index": 2,
+          "surface": "bones",
+          "start": 10,
+          "end": 15
+        },
+        {
+          "index": 3,
+          "surface": "are",
+          "start": 16,
+          "end": 19
+        },
+        {
+          "index": 4,
+          "surface": "gone",
+          "start": 20,
+          "end": 24
+        }
+      ],
+      "sentences": [
+        "The dogs' bones are gone."
+      ]
+    },
+    {
+      "id": "numbers_and_punct",
+      "text": "Mr. Smith has 3 apples, don't you know?",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "Mr",
+          "start": 0,
+          "end": 2
+        },
+        {
+          "index": 1,
+          "surface": "Smith",
+          "start": 4,
+          "end": 9
+        },
+        {
+          "index": 2,
+          "surface": "has",
+          "start": 10,
+          "end": 13
+        },
+        {
+          "index": 3,
+          "surface": "apples",
+          "start": 16,
+          "end": 22
+        },
+        {
+          "index": 4,
+          "surface": "don't",
+          "start": 24,
+          "end": 29
+        },
+        {
+          "index": 5,
+          "surface": "you",
+          "start": 30,
+          "end": 33
+        },
+        {
+          "index": 6,
+          "surface": "know",
+          "start": 34,
+          "end": 38
+        }
+      ],
+      "sentences": [
+        "Mr.",
+        "Smith has 3 apples, don't you know?"
+      ]
+    },
+    {
+      "id": "vt_ff_ws",
+      "text": "A\u000bB. C\fD.",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "A",
+          "start": 0,
+          "end": 1
+        },
+        {
+          "index": 1,
+          "surface": "B",
+          "start": 2,
+          "end": 3
+        },
+        {
+          "index": 2,
+          "surface": "C",
+          "start": 5,
+          "end": 6
+        },
+        {
+          "index": 3,
+          "surface": "D",
+          "start": 7,
+          "end": 8
+        }
+      ],
+      "sentences": [
+        "A\u000bB.",
+        "C\fD."
+      ]
+    },
+    {
+      "id": "tab_ws",
+      "text": "Tab\tend. X",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "Tab",
+          "start": 0,
+          "end": 3
+        },
+        {
+          "index": 1,
+          "surface": "end",
+          "start": 4,
+          "end": 7
+        },
+        {
+          "index": 2,
+          "surface": "X",
+          "start": 9,
+          "end": 10
+        }
+      ],
+      "sentences": [
+        "Tab\tend.",
+        "X"
+      ]
+    },
+    {
+      "id": "nel_ws",
+      "text": "X\u0085Y. Z",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "X",
+          "start": 0,
+          "end": 1
+        },
+        {
+          "index": 1,
+          "surface": "Y",
+          "start": 2,
+          "end": 3
+        },
+        {
+          "index": 2,
+          "surface": "Z",
+          "start": 5,
+          "end": 6
+        }
+      ],
+      "sentences": [
+        "X\u0085Y.",
+        "Z"
+      ]
+    },
+    {
+      "id": "ctrl_sep_ws",
+      "text": "Ctrl\u001csep. Z",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "Ctrl",
+          "start": 0,
+          "end": 4
+        },
+        {
+          "index": 1,
+          "surface": "sep",
+          "start": 5,
+          "end": 8
+        },
+        {
+          "index": 2,
+          "surface": "Z",
+          "start": 10,
+          "end": 11
+        }
+      ],
+      "sentences": [
+        "Ctrl\u001csep.",
+        "Z"
+      ]
+    },
+    {
+      "id": "nbsp_ws",
+      "text": "NBSP\u00a0gap. W",
+      "tokens": [
+        {
+          "index": 0,
+          "surface": "NBSP",
+          "start": 0,
+          "end": 4
+        },
+        {
+          "index": 1,
+          "surface": "gap",
+          "start": 5,
+          "end": 8
+        },
+        {
+          "index": 2,
+          "surface": "W",
+          "start": 10,
+          "end": 11
+        }
+      ],
+      "sentences": [
+        "NBSP\u00a0gap.",
+        "W"
+      ]
+    }
+  ]
+}

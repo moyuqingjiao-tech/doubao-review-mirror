@@ -1,0 +1,13 @@
+{
+  "description": "H3-1 开发演示（虚拟数据，未接入 H 网关，未实现登录/配对/令牌）",
+  "appid": "touristappid",
+  "compileType": "miniprogram",
+  "projectname": "english-kb-h3-1-demo",
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": false
+  }
+}

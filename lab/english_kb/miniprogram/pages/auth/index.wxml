@@ -1,0 +1,21 @@
+<view class="demo-banner">开发演示（H3-1）：本页仅为静态视觉稿。登录、配对、令牌均未实现（H3-2 才会实现），请勿误认为已经可以登录。</view>
+
+<view class="state-bar">
+  <view class="state-chip {{step==='login'?'active':''}}" data-step="login" bindtap="setStep">登录页</view>
+  <view class="state-chip {{step==='pair'?'active':''}}" data-step="pair" bindtap="setStep">配对页</view>
+</view>
+
+<view class="card" wx:if="{{step==='login'}}">
+  <view class="title">登录（静态演示）</view>
+  <view class="muted">真实流程：wx.login 取 code → POST /h/auth/login → 未绑定则进入配对页。</view>
+  <view class="muted">H3-1 不调用 wx.login、不请求网关、不创建令牌。</view>
+  <view class="btn disabled" bindtap="demoToast">微信一键登录（未实现）</view>
+</view>
+
+<view class="card" wx:else>
+  <view class="title">配对（静态演示）</view>
+  <view class="muted">真实流程：家长在电脑端生成一次性配对码 → 小程序输入配对码 → POST /h/auth/pair。</view>
+  <view class="muted">H3-1 不执行配对、不保存配对码、不创建令牌。</view>
+  <view class="pair-code-demo">配对码输入框（演示占位，未实现）</view>
+  <view class="btn disabled" bindtap="demoToast">绑定家庭（未实现）</view>
+</view>

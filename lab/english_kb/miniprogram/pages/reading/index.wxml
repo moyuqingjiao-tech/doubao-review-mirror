@@ -1,0 +1,78 @@
+<view class="demo-banner">开发演示（H3-1）：虚拟数据，未发任何请求；查词、句解、判分均为本地模拟</view>
+
+<view class="state-bar">
+  <view class="state-chip {{view==='normal'?'active':''}}" data-view="normal" bindtap="setView">正常</view>
+  <view class="state-chip {{view==='loading'?'active':''}}" data-view="loading" bindtap="setView">加载中</view>
+  <view class="state-chip {{view==='empty'?'active':''}}" data-view="empty" bindtap="setView">空数据</view>
+  <view class="state-chip {{view==='error'?'active':''}}" data-view="error" bindtap="setView">错误</view>
+</view>
+
+<view wx:if="{{view==='loading'}}" class="loading">加载中…（演示态）</view>
+<view wx:elif="{{view==='error'}}" class="error">故事加载失败：演示错误态。真实环境提示「加载失败，请重试」。</view>
+<view wx:elif="{{view==='empty'}}" class="empty">暂无故事内容（演示空态）</view>
+
+<block wx:elif="{{story}}">
+  <view class="card">
+    <view class="title">{{story.title}}</view>
+    <view class="muted"><text class="tag">v{{story.version}}</text>{{story.scene_id}} · {{story.word_count}} 词 · 点单词查词，点句子看句解</view>
+  </view>
+
+  <view class="card">
+    <view wx:for="{{sentences}}" wx:key="index" class="sentence" data-sent="{{item.index}}" bindtap="onSentence">
+      <block wx:for="{{item.segs}}" wx:for-item="seg" wx:key="key">
+        <text wx:if="{{seg.kind==='token'}}" class="token" data-token="{{seg.tokenIdx}}" data-word="{{seg.text}}" catchtap="onWord">{{seg.text}}</text>
+        <text wx:else>{{seg.text}}</text>
+      </block>
+    </view>
+  </view>
+
+  <view class="card" wx:if="{{story.new_words.length}}">
+    <view class="title">新词</view>
+    <view wx:for="{{story.new_words}}" wx:key="word" class="row">
+      <text>{{item.word}}</text>
+      <text class="muted">{{item.meaning}}</text>
+    </view>
+  </view>
+
+  <view class="card" wx:if="{{explainWord}}">
+    <view class="title">查词：{{explainWord.word}}（token #{{explainWord.tokenIdx}}）</view>
+    <view class="row"><text>词形</text><text class="muted">{{explainWord.lemma}} {{explainWord.pos}}</text></view>
+    <view class="row"><text>释义</text><text class="muted">{{explainWord.meaning_zh}}</text></view>
+    <view class="row"><text>语境</text><text class="muted">{{explainWord.context_meaning_zh}}</text></view>
+    <view class="muted" wx:if="{{explainWord.degraded}}">降级展示：{{explainWord.degraded_reason}}（演示）</view>
+  </view>
+
+  <view class="card" wx:if="{{explainSentence}}">
+    <view class="title">句解（句 #{{explainSentence.sentIdx}}）</view>
+    <view class="muted">{{explainSentence.sentence}}</view>
+    <view class="row"><text>讲解</text><text class="muted">{{explainSentence.explanation_zh}}</text></view>
+    <view class="row"><text>翻译</text><text class="muted">{{explainSentence.translation_zh}}</text></view>
+  </view>
+
+  <view class="section-title">题目</view>
+  <view wx:for="{{questions}}" wx:for-item="q" wx:for-index="qi" wx:key="question_id" class="card">
+    <view class="title">{{qi+1}}. {{q.question}}</view>
+    <view wx:for="{{q.options}}" wx:for-item="opt" wx:key="*this" class="option {{q.selected===opt?'selected':''}}" data-qid="{{q.question_id}}" data-option="{{opt}}" bindtap="selectOption">{{opt}}</view>
+  </view>
+
+  <view class="card">
+    <view class="btn" bindtap="submit">模拟提交（不发请求）</view>
+    <view class="error" wx:if="{{submitError}}">{{submitError}}</view>
+  </view>
+
+  <view class="card" wx:if="{{result}}">
+    <view class="title">模拟结果：{{result.score}}/{{result.total}}</view>
+    <view class="muted">attempt_id：{{result.attempt_id}}</view>
+    <view class="muted" wx:if="{{result.fromHistory}}">来自历史记录（虚拟数据）</view>
+    <view class="muted" wx:elif="{{result.reuse}}">同答案重试：复用同一 attempt_id（幂等）</view>
+    <view class="muted" wx:else>首次提交或答案已修改：生成新 attempt_id</view>
+    <view wx:for="{{result.results}}" wx:key="question_id" class="result-item">
+      <view class="row">
+        <text>{{item.question}}</text>
+        <text class="muted">{{item.is_correct ? '正确' : '错误'}}</text>
+      </view>
+      <view class="muted">你选：{{item.selected_option}} · 正确：{{item.correct_option}}</view>
+      <view class="muted">依据：{{item.evidence}}</view>
+    </view>
+  </view>
+</block>

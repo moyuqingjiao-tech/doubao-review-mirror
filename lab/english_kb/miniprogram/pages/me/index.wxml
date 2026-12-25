@@ -1,0 +1,27 @@
+<view class="demo-banner">开发演示（H3-1）：本页只读，无保存或修改入口；不展示孩子编号等内部技术标识</view>
+
+<view class="state-bar">
+  <view class="state-chip {{view==='normal'?'active':''}}" data-view="normal" bindtap="setView">正常</view>
+  <view class="state-chip {{view==='loading'?'active':''}}" data-view="loading" bindtap="setView">加载中</view>
+  <view class="state-chip {{view==='empty'?'active':''}}" data-view="empty" bindtap="setView">空数据</view>
+  <view class="state-chip {{view==='error'?'active':''}}" data-view="error" bindtap="setView">错误</view>
+</view>
+
+<view wx:if="{{view==='loading'}}" class="loading">加载中…（演示态）</view>
+<view wx:elif="{{view==='error'}}" class="error">加载失败：演示错误态。</view>
+<view wx:elif="{{view==='empty'}}" class="empty">暂无档案信息（演示空态）</view>
+
+<block wx:else>
+  <view class="card">
+    <view class="title">我的（只读）</view>
+    <view wx:for="{{rows}}" wx:key="key" class="row">
+      <text>{{item.label}}</text>
+      <text class="muted">{{item.value}}</text>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="muted">本页所有内容来自本地虚拟数据；真实环境由网关返回，本阶段不发起请求。</view>
+    <view class="btn ghost" bindtap="goAuth">查看登录/配对演示页</view>
+  </view>
+</block>

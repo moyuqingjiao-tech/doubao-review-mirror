@@ -1,0 +1,25 @@
+{
+  "note": "H3-1 黄金用例输入。期望输出必须由 tests/gen_golden.py 调用冻结实现（reading_explain.tokenize / split_sentences）生成，禁止手写期望值。",
+  "coverage": "GPT H3-DESIGN-V1 裁定要求：普通英文单词、缩写、弯引号与直引号、连续标点、标点后有空格与没有空格、换行、空文本与首尾空白、多句文本；另加 Python/JS 空白口径差异用例。",
+  "cases": [
+    {"id": "plain_words", "text": "The cat sits on the mat."},
+    {"id": "contractions", "text": "Don't worry, it's fine."},
+    {"id": "curly_apostrophes", "text": "It\u2019s Tom\u2018s book."},
+    {"id": "straight_apostrophes", "text": "It's Tom's book."},
+    {"id": "consecutive_punctuation", "text": "Wow!!! Really?? Yes..."},
+    {"id": "punct_no_space", "text": "Hello world.Good morning"},
+    {"id": "punct_with_space", "text": "Hello world. Good morning"},
+    {"id": "newlines", "text": "Line one.\nLine two.\n\nLine three"},
+    {"id": "empty", "text": ""},
+    {"id": "spaces_only", "text": "   "},
+    {"id": "leading_trailing_ws", "text": "  Hello world.  "},
+    {"id": "multi_sentences", "text": "I like apples. She likes pears! Do you like plums? Yes I do."},
+    {"id": "trailing_apostrophe", "text": "The dogs' bones are gone."},
+    {"id": "numbers_and_punct", "text": "Mr. Smith has 3 apples, don't you know?"},
+    {"id": "vt_ff_ws", "text": "A\u000bB. C\u000cD."},
+    {"id": "tab_ws", "text": "Tab\u0009end. X"},
+    {"id": "nel_ws", "text": "X\u0085Y. Z"},
+    {"id": "ctrl_sep_ws", "text": "Ctrl\u001csep. Z"},
+    {"id": "nbsp_ws", "text": "NBSP\u00a0gap. W"}
+  ]
+}

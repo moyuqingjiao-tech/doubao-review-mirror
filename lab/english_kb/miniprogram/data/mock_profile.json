@@ -1,0 +1,9 @@
+{
+  "_note": "H3-1 虚拟数据（我的页）。只保留家长可读字段；不含 child_id、不含 options 等内部技术字段（GPT 裁定 Q-H3-E）。",
+  "avatar_id": "avatar_fox",
+  "theme_id": "theme_sky",
+  "companion_id": "companion_owl",
+  "updated_at": "2026-12-24T20:00:00",
+  "stars": 12,
+  "star_rule": "每完成一篇阅读并答对一半以上题目得 1 颗星"
+}

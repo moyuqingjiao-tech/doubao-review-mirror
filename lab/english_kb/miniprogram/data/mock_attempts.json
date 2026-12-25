@@ -1,0 +1,73 @@
+{
+  "_note": "H3-1 虚拟数据（模拟提交结果）。字段口径对齐 POST /api/reading/answers 的响应 attempt。真实环境 correct_option 与 evidence 只在提交后由服务端返回；本文件仅用于 H3-1 静态演示的模拟判分。",
+  "DEMO-S1": {
+    "attempt": {
+      "attempt_id": "att_demo_0001",
+      "story_key": "demo_kite",
+      "story_id": "DEMO-S1",
+      "story_version": 1,
+      "scene_id": "garden",
+      "story_title": "Mia and the Red Kite",
+      "submitted_at": "2026-12-24T19:20:00",
+      "score": 1,
+      "total": 2,
+      "answers": [
+        { "question_id": "q1", "selected_option": "Into the garden" },
+        { "question_id": "q2", "selected_option": "Blue" }
+      ],
+      "results": [
+        {
+          "question_id": "q1",
+          "question": "Where does Mia run?",
+          "selected_option": "Into the garden",
+          "correct_option": "Into the garden",
+          "is_correct": true,
+          "evidence": "Mia runs into the garden."
+        },
+        {
+          "question_id": "q2",
+          "question": "What colour is the kite?",
+          "selected_option": "Blue",
+          "correct_option": "Red",
+          "is_correct": false,
+          "evidence": "She holds the red kite tightly."
+        }
+      ]
+    }
+  },
+  "DEMO-S2": {
+    "attempt": {
+      "attempt_id": "att_demo_0002",
+      "story_key": "demo_bakery",
+      "story_id": "DEMO-S2",
+      "story_version": 2,
+      "scene_id": "town",
+      "story_title": "Ben's Bread Stall",
+      "submitted_at": "2026-12-23T18:05:00",
+      "score": 2,
+      "total": 2,
+      "answers": [
+        { "question_id": "q1", "selected_option": "At seven" },
+        { "question_id": "q2", "selected_option": "Six" }
+      ],
+      "results": [
+        {
+          "question_id": "q1",
+          "question": "When does Ben open the stall?",
+          "selected_option": "At seven",
+          "correct_option": "At seven",
+          "is_correct": true,
+          "evidence": "Ben opens his bread stall at seven."
+        },
+        {
+          "question_id": "q2",
+          "question": "How many loaves does he sell?",
+          "selected_option": "Six",
+          "correct_option": "Six",
+          "is_correct": true,
+          "evidence": "He sells six loaves."
+        }
+      ]
+    }
+  }
+}

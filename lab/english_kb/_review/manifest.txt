@@ -1,6 +1,6 @@
 # 目录清单（publish_mirror.py 自动生成，别手改）
 # 用途：网页版 GPT/Gemini 打不开 GitHub 目录页(tree)，需要目录结构时把这个文件的 blob 链接给它。
-# 目录：lab/english_kb    文件数（不含本清单）：113
+# 目录：lab/english_kb    文件数（不含本清单）：150
 
 路径	行数	字节	首行
 lab/english_kb/.gitignore	4	48	out/
@@ -20,7 +20,7 @@ lab/english_kb/PHASE2_E_DESIGN.md	216	18920	# 第二阶段 E：诊断与补弱 �
 lab/english_kb/PHASE2_F_DESIGN.md	241	31316	# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v6
 lab/english_kb/PHASE2_G_DESIGN.md	159	11324	# 第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星）设计稿 v2
 lab/english_kb/PHASE2_H2_1_DESIGN.md	253	30620	# H2-1：OpenID 认证与一次性配对码机制设计细化 + 虚拟数据安全测试方案（v4 验收口径修订）
-lab/english_kb/PHASE2_H3_DESIGN.md	239	21635	# PHASE2_H3：微信小程序实施设计（独立设计稿｜未获实现授权）
+lab/english_kb/PHASE2_H3_DESIGN.md	247	24223	# PHASE2_H3：微信小程序实施设计（v1.1｜设计主体通过，H3-1 已授权）
 lab/english_kb/PHASE2_H_DESIGN.md	161	15120	# 第二阶段 H：微信小程序（轻量壳）可行性与迁移设计稿 v2
 lab/english_kb/README.md	123	7926	# 第一步：知识底座（English KB MVP）
 lab/english_kb/acceptance_d2_1.py	336	14922	"""阶段2·阶段2 D2-1 实跑验收：白名单、属格处理、数据骨架与阶段1隔离。"""
@@ -83,6 +83,43 @@ lab/english_kb/h_gateway.py	241	10308	"""H2 独立网关（虚拟数据验证阶
 lab/english_kb/h_security_acceptance.py	675	28667	"""H2 虚拟数据安全验收（S01–S20，含 S03-A/S03-B 与 S12-A；S12-B 按 GPT 裁定标记未执行；另加 X01/X02）。
 lab/english_kb/kb.py	709	31550	"""知识底座核心：词汇/语法档案 + 家长审核 + 知识边界检查。
 lab/english_kb/meanings.py	107	7692	# -*- coding: utf-8 -*-
+lab/english_kb/miniprogram/README.md	110	5790	# H3-1 微信小程序（开发演示）
+lab/english_kb/miniprogram/app.js	20	649	'use strict';
+lab/english_kb/miniprogram/app.json	28	737	{
+lab/english_kb/miniprogram/app.wxss	130	2002	/* H3-1 共享样式（开发演示） */
+lab/english_kb/miniprogram/data/mock_attempts.json	73	2321	{
+lab/english_kb/miniprogram/data/mock_explain.json	85	2605	{
+lab/english_kb/miniprogram/data/mock_home.json	47	1200	{
+lab/english_kb/miniprogram/data/mock_profile.json	9	387	{
+lab/english_kb/miniprogram/data/mock_report.json	70	7067	{
+lab/english_kb/miniprogram/data/mock_stories.json	59	2035	{
+lab/english_kb/miniprogram/pages/auth/index.js	26	749	'use strict';
+lab/english_kb/miniprogram/pages/auth/index.json	3	66	{
+lab/english_kb/miniprogram/pages/auth/index.wxml	21	1348	<view class="demo-banner">开发演示（H3-1）：本页仅为静态视觉稿。登录、配对、令牌均未实现（H3-2 才会实现），请勿误认为已经可以
+lab/english_kb/miniprogram/pages/auth/index.wxss	10	212	/* 认证前置态（静态演示） */
+lab/english_kb/miniprogram/pages/home/index.js	52	1368	'use strict';
+lab/english_kb/miniprogram/pages/home/index.json	3	59	{
+lab/english_kb/miniprogram/pages/home/index.wxml	33	1996	<view class="demo-banner">开发演示（H3-1）：虚拟数据，未接入网关；登录、配对、令牌均未实现</view>
+lab/english_kb/miniprogram/pages/me/index.js	40	1426	'use strict';
+lab/english_kb/miniprogram/pages/me/index.json	3	59	{
+lab/english_kb/miniprogram/pages/me/index.wxml	27	1395	<view class="demo-banner">开发演示（H3-1）：本页只读，无保存或修改入口；不展示孩子编号等内部技术标识</view>
+lab/english_kb/miniprogram/pages/reading/index.js	218	6676	'use strict';
+lab/english_kb/miniprogram/pages/reading/index.json	3	59	{
+lab/english_kb/miniprogram/pages/reading/index.wxml	78	4456	<view class="demo-banner">开发演示（H3-1）：虚拟数据，未发任何请求；查词、句解、判分均为本地模拟</view>
+lab/english_kb/miniprogram/pages/reading/index.wxss	30	465	/* 阅读页（开发演示） */
+lab/english_kb/miniprogram/pages/report/index.js	58	1420	'use strict';
+lab/english_kb/miniprogram/pages/report/index.json	3	59	{
+lab/english_kb/miniprogram/pages/report/index.wxml	64	3652	<view class="demo-banner">开发演示（H3-1）：报告为虚拟数据，未请求网关；days 固定三档（7 天 / 30 天 / 全部）</v
+lab/english_kb/miniprogram/project.config.json	13	335	{
+lab/english_kb/miniprogram/sitemap.json	6	109	{
+lab/english_kb/miniprogram/tests/H3_1_ACCEPTANCE_REPORT.md	152	11130	# H3-1 验收报告（自动部分）
+lab/english_kb/miniprogram/tests/gen_golden.py	64	2029	# -*- coding: utf-8 -*-
+lab/english_kb/miniprogram/tests/golden_cases.json	25	1642	{
+lab/english_kb/miniprogram/tests/golden_expected.json	647	12386	{
+lab/english_kb/miniprogram/tests/h3_1_acceptance.py	346	16631	# -*- coding: utf-8 -*-
+lab/english_kb/miniprogram/tests/run_tests.mjs	129	5757	/**
+lab/english_kb/miniprogram/utils/attempt.js	76	2900	'use strict';
+lab/english_kb/miniprogram/utils/tokenize.js	131	4254	'use strict';
 lab/english_kb/reading.py	421	19468	"""阶段2·阶段2（三国演义英语阅读）D2-1：白名单、属格处理与数据骨架。
 lab/english_kb/reading_config.json	10	217	{
 lab/english_kb/reading_diagnosis.py	580	25610	# -*- coding: utf-8 -*-
