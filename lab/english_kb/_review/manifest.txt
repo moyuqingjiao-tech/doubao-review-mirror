@@ -1,6 +1,6 @@
 # 目录清单（publish_mirror.py 自动生成，别手改）
 # 用途：网页版 GPT/Gemini 打不开 GitHub 目录页(tree)，需要目录结构时把这个文件的 blob 链接给它。
-# 目录：lab/english_kb    文件数（不含本清单）：105
+# 目录：lab/english_kb    文件数（不含本清单）：106
 
 路径	行数	字节	首行
 lab/english_kb/.gitignore	4	48	out/
@@ -19,6 +19,7 @@ lab/english_kb/PHASE2_D_DESIGN.md	179	18012	# 第二阶段 D 设计稿（v2）�
 lab/english_kb/PHASE2_E_DESIGN.md	216	18920	# 第二阶段 E：诊断与补弱 设计稿 v2
 lab/english_kb/PHASE2_F_DESIGN.md	241	31316	# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v6
 lab/english_kb/PHASE2_G_DESIGN.md	159	11324	# 第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星）设计稿 v2
+lab/english_kb/PHASE2_H_DESIGN.md	98	12527	# 第二阶段 H：微信小程序（轻量壳）可行性与迁移设计稿 v1
 lab/english_kb/README.md	123	7926	# 第一步：知识底座（English KB MVP）
 lab/english_kb/acceptance_d2_1.py	336	14922	"""阶段2·阶段2 D2-1 实跑验收：白名单、属格处理、数据骨架与阶段1隔离。"""
 lab/english_kb/acceptance_d2_2.py	357	16555	"""阶段2·阶段2 D2-2 实跑验收：FakeLLM + 完整校验状态机（不接真实 LLM）。"""
@@ -65,7 +66,7 @@ lab/english_kb/docs/phase2-b1/B1_IMPLEMENTATION_REPORT.md	101	11165	# 第二阶�
 lab/english_kb/docs/phase2-b1/frozen_hashes.json	160	8103	{
 lab/english_kb/docs/phase2-c/frozen_hashes.json	208	10731	{
 lab/english_kb/docs/phase2-d/frozen_hashes.json	201	10189	{
-lab/english_kb/docs/phase2-e/frozen_hashes.json	216	11338	{
+lab/english_kb/docs/phase2-e/frozen_hashes.json	216	11122	{
 lab/english_kb/docs/phase2-f/frozen_hashes.json	184	9269	{
 lab/english_kb/docs/phase2-g/G_IMPLEMENTATION_REPORT.md	115	10815	# 第二阶段 G：个性化基础实现交付说明
 lab/english_kb/docs/phase2-g/frozen_hashes.json	176	8963	{
