@@ -1,6 +1,6 @@
 # 目录清单（publish_mirror.py 自动生成，别手改）
 # 用途：网页版 GPT/Gemini 打不开 GitHub 目录页(tree)，需要目录结构时把这个文件的 blob 链接给它。
-# 目录：lab/english_kb    文件数（不含本清单）：112
+# 目录：lab/english_kb    文件数（不含本清单）：113
 
 路径	行数	字节	首行
 lab/english_kb/.gitignore	4	48	out/
@@ -20,6 +20,7 @@ lab/english_kb/PHASE2_E_DESIGN.md	216	18920	# 第二阶段 E：诊断与补弱 �
 lab/english_kb/PHASE2_F_DESIGN.md	241	31316	# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v6
 lab/english_kb/PHASE2_G_DESIGN.md	159	11324	# 第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星）设计稿 v2
 lab/english_kb/PHASE2_H2_1_DESIGN.md	253	30620	# H2-1：OpenID 认证与一次性配对码机制设计细化 + 虚拟数据安全测试方案（v4 验收口径修订）
+lab/english_kb/PHASE2_H3_DESIGN.md	239	21635	# PHASE2_H3：微信小程序实施设计（独立设计稿｜未获实现授权）
 lab/english_kb/PHASE2_H_DESIGN.md	161	15120	# 第二阶段 H：微信小程序（轻量壳）可行性与迁移设计稿 v2
 lab/english_kb/README.md	123	7926	# 第一步：知识底座（English KB MVP）
 lab/english_kb/acceptance_d2_1.py	336	14922	"""阶段2·阶段2 D2-1 实跑验收：白名单、属格处理、数据骨架与阶段1隔离。"""
