@@ -35,7 +35,7 @@ lab/english_kb/acceptance_d2_5_3.py	548	31583	"""D2-5-3 专项验收：答题记
 lab/english_kb/acceptance_d2_5_4.py	468	23680	"""D2-5-4 阅读前端集成验收与冻结：串联全链路、多故事/多版本、多次答题、刷新/重启、异常路径与冻结哈希。"""
 lab/english_kb/acceptance_d2_6_a.py	1443	70181	"""第二阶段 A1：家长资料导入 20 项验收。
 lab/english_kb/acceptance_d2_6_b1.py	927	46454	"""第二阶段 B1 验收：阅读查词与句子讲解（13 项）。
-lab/english_kb/acceptance_d2_6_c.py	973	43453	#!/usr/bin/env python3
+lab/english_kb/acceptance_d2_6_c.py	997	44921	#!/usr/bin/env python3
 lab/english_kb/acceptance_d2_6_d.py	904	38773	#!/usr/bin/env python3
 lab/english_kb/acceptance_d2_6_f.py	1216	52343	"""第二阶段 F：学习报告 19 项验收。
 lab/english_kb/acceptance_d2_6_g.py	769	34583	"""第二阶段 G 验收：个性化基础（头像 / 主题 / 伙伴 / 星星，15 项）。
@@ -81,7 +81,7 @@ lab/english_kb/reading_explain_cache.json	4	43	{
 lab/english_kb/reading_fake_fixture.json	75	4267	{
 lab/english_kb/reading_import.py	774	31658	"""第二阶段 A1：家长资料导入（文本类）——解析、草稿存储、审核状态机与候选导出。
 lab/english_kb/reading_imports.json	4	44	{
-lab/english_kb/reading_listening.py	166	8103	# -*- coding: utf-8 -*-
+lab/english_kb/reading_listening.py	171	8533	# -*- coding: utf-8 -*-
 lab/english_kb/reading_llm.py	1079	48377	"""D2-4-S1：真实 LLM 接入的 Provider 接口、配置校验、执行上下文与脱敏工具。
 lab/english_kb/reading_llm_config.example.json	13	355	{
 lab/english_kb/reading_llm_config.json	13	344	{

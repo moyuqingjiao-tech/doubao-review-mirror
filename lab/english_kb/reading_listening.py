@@ -143,13 +143,18 @@ class ListeningService:
             try:
                 trainer = self._trainer(child_id)
                 snapshot = self._snapshot(trainer, qid)
-                option_ids = {
-                    str(o.get("id")).strip().upper()
-                    for o in (snapshot.get("options") or [])
-                    if isinstance(o, dict) and isinstance(o.get("id"), str)
-                }
-                if option_ids and str(selected_option_id).strip().upper() not in option_ids:
-                    # 非法选项直接拒绝，避免把垃圾答案写进训练进度
+                # 先校验服务端快照的选项结构必须完整（ID 集合必须是 A/B/C/D），
+                # 结构不完整说明训练数据损坏：拒绝作答，绝不把答案写进训练进度
+                options = snapshot.get("options")
+                option_ids = set()
+                if isinstance(options, list):
+                    for o in options:
+                        if isinstance(o, dict) and isinstance(o.get("id"), str):
+                            option_ids.add(str(o["id"]).strip().upper())
+                if option_ids != {"A", "B", "C", "D"}:
+                    raise ListeningError(500, "listening_data_corrupt")
+                # 再校验用户提交的选项必须属于该集合（必须在 trainer.answer() 之前）
+                if str(selected_option_id).strip().upper() not in option_ids:
                     raise ListeningError(400, "listening_invalid_request")
                 record = trainer.answer({"qid": qid}, selected_option_id, attempt_id=attempt_id)
             except ListeningError:

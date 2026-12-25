@@ -208,6 +208,18 @@ def _question_of(body: dict) -> dict:
     return q
 
 
+def _corrupt_snapshot_options(env: "Env", qid: str, mode: str) -> None:
+    """把服务端题目快照的选项改坏（empty=空列表，missing=删掉字段），用于损坏快照用例。"""
+    path = env.dir / "progress.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    snapshot = data["children"]["default"]["questions"][qid]
+    if mode == "empty":
+        snapshot["options"] = []
+    else:
+        snapshot.pop("options", None)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
 # ---------------------------------------------------------------------------
 # C02–C08 服务端契约
 # ---------------------------------------------------------------------------
@@ -290,6 +302,18 @@ def t04_submit_validation_and_stable_retry():
         assert body2["result"]["is_correct"] == body["result"]["is_correct"]
         assert len(env.ns()["attempts"]) == attempts_before, "重试不得新增作答记录"
         assert env.log_lines() == log_before, "重试不得重复写训练日志"
+
+        # 损坏快照（选项为空 / 缺 options 字段）：必须判为数据损坏并拒绝，
+        # 绝不能把不属于任何选项的答案写进训练进度（GPT 首轮复审阻断项）
+        for mode, aid in (("empty", "att-c04-000000010"), ("missing", "att-c04-000000011")):
+            bad_q = _question_of(env.next()[1])
+            _corrupt_snapshot_options(env, bad_q["qid"], mode)
+            attempts_now = len(env.ns().get("attempts", {}))
+            log_now = env.log_lines()
+            status, body = env.answer({"attempt_id": aid, "qid": bad_q["qid"], "selected_option_id": "A"})
+            assert status == 500 and body["error"]["code"] == "listening_data_corrupt", (mode, status, body)
+            assert len(env.ns().get("attempts", {})) == attempts_now, f"{mode}：损坏快照不得新增作答记录"
+            assert env.log_lines() == log_now, f"{mode}：损坏快照不得写训练日志"
     finally:
         env.close()
 
