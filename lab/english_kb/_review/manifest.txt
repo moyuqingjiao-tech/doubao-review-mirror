@@ -19,7 +19,7 @@ lab/english_kb/PHASE2_D_DESIGN.md	179	18012	# 第二阶段 D 设计稿（v2）�
 lab/english_kb/PHASE2_E_DESIGN.md	216	18920	# 第二阶段 E：诊断与补弱 设计稿 v2
 lab/english_kb/PHASE2_F_DESIGN.md	241	31316	# 第二阶段 F：学习报告（家长可读的学习小结）设计稿 v6
 lab/english_kb/PHASE2_G_DESIGN.md	159	11324	# 第二阶段 G：个性化基础（头像 / 主题 / 伙伴 / 星星）设计稿 v2
-lab/english_kb/PHASE2_H2_1_DESIGN.md	212	25218	# H2-1：OpenID 认证与一次性配对码机制设计细化 + 虚拟数据安全测试方案（v2）
+lab/english_kb/PHASE2_H2_1_DESIGN.md	244	28103	# H2-1：OpenID 认证与一次性配对码机制设计细化 + 虚拟数据安全测试方案（v3 最小修订）
 lab/english_kb/PHASE2_H_DESIGN.md	161	15120	# 第二阶段 H：微信小程序（轻量壳）可行性与迁移设计稿 v2
 lab/english_kb/README.md	123	7926	# 第一步：知识底座（English KB MVP）
 lab/english_kb/acceptance_d2_1.py	336	14922	"""阶段2·阶段2 D2-1 实跑验收：白名单、属格处理、数据骨架与阶段1隔离。"""
