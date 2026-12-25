@@ -1,6 +1,6 @@
 # 第二阶段 E：诊断与补弱 设计稿 v2
 
-- 状态：待 GPT 复审授权（v2；实现授权为零，本文件不含任何实现代码）
+- 状态：待 GPT 复审授权（v3；实现授权为零，本文件不含任何实现代码）
 - 上游：GPT 裁定总路线「B1 → G → F → A → D → C 听力训练 → **E 诊断与补弱** → H 微信小程序」
 - 上游冻结：C 冻结于固定 SHA `f9f438a8eef271c1c322ac3f930e9c9d05a952f7`；D1 冻结于 `82b56a1ace9e857ac6e8a1b123d3ed76a36c7eb1`
 - E 的冻结基线：C 正式冻结清单 49 项（44 不变＋3 修改＋2 新增，来源 `docs/phase2-c/frozen_hashes.json`），必须读取该清单原始哈希，不得从工作区重新生成
@@ -8,13 +8,16 @@
 ## 0. 修订记录
 
 - v1（镜像 `e687f3ed929926740c68af69e7dd82b425f100e8`）：GPT 审查结论为「方向正确，但关键决策未落定，不批准实现」，并对 8 项开放问题作出正式裁定。
-- v2（本稿）：逐条落实裁定，主要变化：
+- v2（镜像 `890984b3496b1078540f5f100f27b091f2d8416c`）：逐条落实裁定，主要变化：
   1. 诊断数据源改为**只读 progress.json**，不创建 `WordTrainer`、不读 `practice_log.jsonl`；
   2. 弱词/弱题型规则重写（即时补弱词与统计弱词分离，样本门槛 5、阈值严格 `< 0.6`）；
   3. 补弱出题改为「用户选词 + 每次一道 + 弱题型优先 + 固定回退顺序」；
   4. 每日 20 次额度由 E 自己落实（取题与作答双重检查、幂等优先、训练时区计数）；
   5. 锁明确共用 C 的 `listening_lock` 对象，不新建、不改名；
   6. 验收扩到 E01–E18。
+- v3（本稿）：按 GPT 对 v2 的复审只改两处（其余已通过项不重复修改）：
+  1. 幂等键 `attempt_id` 必须与本次请求的 `qid` 绑定，新增冲突错误码 `remedy_attempt_conflict`(409) 与验收 E19；
+  2. 补弱题型排序统一使用诊断 `days` 窗口：`remedy/next` 增加可选 `days`（1–365，默认 30），该词在该题型的窗口内样本数 `>= 5` 才参与排序；响应中明确标注单词统计为累计口径、题型统计为窗口口径。
 
 ## 1. 定位与范围（GPT 裁定）
 
@@ -46,6 +49,7 @@
 {
   "child_id": "default",
   "window": {"days": 30, "since": "2026-11-26", "until": "2026-12-25", "timezone": "Asia/Shanghai"},
+  "notes": {"word_accuracy_scope": "cumulative", "type_accuracy_scope": "window"},
   "overview": {
     "attempts": 42, "correct": 30, "accuracy": 0.7143,
     "practice_days": 7,
@@ -56,10 +60,10 @@
   },
   "question_types": [
     {"question_type": "en_to_zh", "attempts": 20, "correct": 15, "accuracy": 0.75,
-     "sample_sufficient": true, "weak": false}
+     "sample_sufficient": true, "weak": false, "accuracy_scope": "window"}
   ],
   "weak_words": [
-    {"word_id": "apple", "reason": "needs_redo", "trainable": true,
+    {"word_id": "apple", "reason": "needs_redo", "trainable": true, "accuracy_scope": "cumulative",
      "wrong_count": 2, "needs_redo": true, "status": "learning",
      "total_attempts": 7, "correct_attempts": 3, "accuracy": 0.4286,
      "last_wrong_date": "2026-12-20", "due_date": "2026-12-24"}
@@ -81,6 +85,7 @@
   - `wrong_word_count`：`words` 中 `wrong_count > 0` 的词数（错题本口径）。
   - `due_review_count`：`due_date` 非空且 `<= 今天` 且当前可训练的词数。
   - `accuracy`：分母为 0 时给 `null`，绝不写 0。
+  - 口径标注：单词正确率用 `words` 的**累计** `total_attempts / correct_attempts`（`accuracy_scope = "cumulative"`），题型正确率用**窗口内** attempts（`accuracy_scope = "window"`）；顶层 `notes` 同时给出两种口径，避免家长把两种正确率当成同一时间范围。
 
 ## 4. 弱项判定规则（GPT 裁定）
 
@@ -100,7 +105,7 @@
 
 ### 5.1 取题 `POST /api/reading/remedy/next`
 
-- query：`child_id`（必填，`_parse_child_id`）。
+- query：`child_id`（必填，`_parse_child_id`）；`days`（可选整数 1–365，默认 30，非法 → 400 `remedy_invalid_request`），用于题型排序的统计窗口，前端从诊断页进入补弱时传递当前 `days`，避免诊断与出题口径不同。
 - body：`{"word_id": "<字符串>"}`；`word_id` 必须是非空字符串、长度 ≤ 64。
 - 校验顺序（全部在同一把锁内）：
   1. `word_id` 形态合法，否则 400 `remedy_invalid_request`；
@@ -109,12 +114,12 @@
   4. 该词必须当前可训练（第一阶段 `is_trainable`），否则 400 `remedy_word_not_trainable`。
 - 题型选择（弱题型优先 + 固定回退）：
   1. 候选弱题型＝诊断判定为 `weak` 的题型；
-  2. 多个弱题型时，按**该词在这些题型上的正确率从低到高**排序；该词在该题型上没有记录或样本不足时**不凭空推断**，跳过该题型；
+  2. 多个弱题型时，按**该词在这些题型上的正确率从低到高**排序；该正确率从**本次 `days` 窗口内、该词、该题型**的 attempts 计算，且该词在该题型的窗口内样本数必须 `>= 5` 才参与排序；无记录或样本不足时**不凭空推断**，跳过该题型；
   3. 依次尝试 `build_question(word_id, qtype, mode="redo")`；第一阶段抛 `TrainingError`（例如 `audio_choice` 可训词不足）视为「该题型无法生成」，继续下一个；
   4. 弱题型全部无法生成时，按固定顺序回退：`zh_to_en → en_to_zh → audio_choice → cloze`，跳过无法生成的题型；
   5. 仍无法生成 → 404 `remedy_question_unavailable`。
 - 每次请求只生成**一道**题，不生成多题会话，不改第一阶段题型算法。
-- 响应白名单：`{"qid", "word_id", "question_type", "prompt", "options": [{"id", "text"}], "audio_text", "remedy": {"used_today", "limit", "remaining"}}`；`audio_text` 仅 `audio_choice` 给值，其余为 `null`；**绝不回** `correct_option_id` 与 `expected_answers`。
+- 响应白名单：`{"qid", "word_id", "question_type", "prompt", "options": [{"id", "text"}], "audio_text", "window_days", "remedy": {"used_today", "limit", "remaining"}}`；`audio_text` 仅 `audio_choice` 给值，其余为 `null`；`window_days` 回显本次排序所用窗口；**绝不回** `correct_option_id` 与 `expected_answers`。
 
 ### 5.2 作答 `POST /api/reading/remedy/answer`
 
@@ -122,7 +127,11 @@
 - body：`{"qid", "user_answer", "attempt_id"}`。
 - 校验顺序（全部在同一把锁内）：
   1. `attempt_id` 必须匹配 `ATTEMPT_ID_RE = ^[A-Za-z0-9_-]{8,64}$`，否则 400 `invalid_attempt_id`；
-  2. **幂等优先**：若该 `attempt_id` 已存在于 progress 的 attempts，直接返回原记录并标 `duplicate = true`，**不受额度限制**（不得因已达 20 次而误返 429）；
+  2. **幂等优先且必须绑定 qid**：在当前 child 的 attempts 中查找该 `attempt_id`——
+     - 已存在且原记录 `qid` 与本次请求 `qid` 一致：返回原记录并标 `duplicate = true`，**不受额度限制**（不得因已达 20 次而误返 429）；
+     - 已存在但原记录 `qid` 与本次请求 `qid` 不一致：返回 409 `remedy_attempt_conflict`，**不写盘**（幂等键必须绑定请求对象，不能把第一道题的结果当成第二道题的结果）；
+     - 不存在：继续下面的 qid、额度、快照与答案校验；
+     该检查在 E 服务层完成，不需要修改第一阶段 `training.py`。
   3. `qid` 必须存在且属于该 child 的未作答题，否则 404 `remedy_question_not_found`；已被其他 attempt 作答 → 409 `remedy_already_answered`；
   4. 每日额度再次检查（防止多个已取出的题并发突破上限），已满 → 429 `remedy_limit_reached`；
   5. 快照结构校验：选项题快照的 `options` 必须是列表且选项 ID 集合必须恰为 `{A,B,C,D}`，否则 500 `remedy_data_corrupt`；
@@ -132,7 +141,7 @@
 
 ### 5.3 错误码（均不返回堆栈）
 
-`diagnosis_invalid_request`(400)、`diagnosis_data_corrupt`(500)、`diagnosis_unavailable`(500)、`remedy_invalid_request`(400)、`invalid_attempt_id`(400)、`remedy_not_weak_word`(400)、`remedy_word_not_trainable`(400)、`remedy_question_not_found`(404)、`remedy_question_unavailable`(404)、`remedy_already_answered`(409)、`remedy_limit_reached`(429)、`remedy_data_corrupt`(500)、`remedy_write_failed`(500)。
+`diagnosis_invalid_request`(400)、`diagnosis_data_corrupt`(500)、`diagnosis_unavailable`(500)、`remedy_invalid_request`(400)、`invalid_attempt_id`(400)、`remedy_not_weak_word`(400)、`remedy_word_not_trainable`(400)、`remedy_question_not_found`(404)、`remedy_question_unavailable`(404)、`remedy_already_answered`(409)、`remedy_attempt_conflict`(409)、`remedy_limit_reached`(429)、`remedy_data_corrupt`(500)、`remedy_write_failed`(500)。
 
 ## 6. 每日补弱额度（GPT 裁定，E 自己落实）
 
@@ -154,7 +163,7 @@
 ## 8. 前端设计（待授权）
 
 - 诊断页：概览卡片（作答数/正确率/练习天数/错词数/弱词数/待复习数/今日补弱额度）＋题型正确率列表（三态文案：暂无记录 / 样本不足（n=3）/ 实际正确率）＋弱词列表（每项「练这个词」；`trainable=false` 的项置灰并说明原因）＋错题本折叠区（非弱词项标注「暂不需要重练」）＋每日趋势。
-- 补弱页：取题 → 作答 → 结果三段；`audio_choice` 题型**复用 C 已冻结的前端语音函数**（显式 `voice`/`lang`、只有当前题 `onend` 才允许提交、`onerror` 禁止提交、切题或离开页面停止朗读），不修改 C 的实现。
+- 补弱页：取题 → 作答 → 结果三段；从诊断页进入时把当前 `days` 传给 `remedy/next`，保证诊断与出题同一统计口径；`audio_choice` 题型**复用 C 已冻结的前端语音函数**（显式 `voice`/`lang`、只有当前题 `onend` 才允许提交、`onerror` 禁止提交、切题或离开页面停止朗读），不修改 C 的实现。
 - 入口：首页新增「诊断与补弱」，与 C 的「听力训练」并列。
 - 不改动 D1 家长工作台与 F 报告页的既有结构与语义。
 
@@ -165,7 +174,7 @@
 - 禁止修改：`training.py`、`training_config.json`、`reading_listening.py`、`acceptance_d2_6_c.py`、`reading_report.py`，以及第一阶段与 B1/G/F/A/D 的全部冻结文件。
 - E 冻结清单记录基线来源与基线哈希，自身不记自身哈希（避免自指）。
 
-## 10. 验收（E01–E18，待授权后实现）
+## 10. 验收（E01–E19，待授权后实现）
 
 基础 12 项：
 
@@ -174,9 +183,9 @@
 - E03 题型统计与 attempts 逐条一致
 - E04 错题本与 `wrong_count > 0` 口径一致，且与弱词列表不混同
 - E05 三态区分：无样本（`accuracy=null`）、样本不足、真实零正确率
-- E06 补弱取题只出「弱词 ∧ 当前可训练」的词
+- E06 补弱取题只出「弱词 ∧ 当前可训练」的词；题型排序按 `days` 窗口，该词该题型窗口内样本 `< 5` 时跳过该题型
 - E07 补弱作答复用 `trainer.answer()` 且 redo 分支不推进间隔等级
-- E08 attempt_id 幂等、同 qid 只能成功一次
+- E08 attempt_id 幂等（**幂等键必须绑定 qid**）、同 qid 只能成功一次
 - E09 每日额度生效
 - E10 并发下 progress 不损坏
 - E11 零模型调用、无外部资源与音频文件
@@ -190,6 +199,7 @@ GPT 新增 6 项：
 - E16 第一阶段重练与 E 补弱共用每日 20 次额度，验证 19 / 20 / 21 次边界
 - E17 达到上限时，同 `attempt_id` 的幂等重试仍返回原结果；新 attempt 被拒绝
 - E18 并发下同时发生 C 听力作答与 E 补弱作答，验证共用锁后 progress 无丢失更新；并发争抢最后一次额度时不能超过 20 次
+- E19 幂等键冲突：同一 `attempt_id` 对不同 `qid` 提交，必须返回 409 `remedy_attempt_conflict` 且不写盘，**不得**返回第一道题的作答结果
 
 回归口径（沿用既定范围）：C 全量、D `--frontend-only`、G、B1、F、A `--backend-only`、D2-5-2、D2-5-3、D2-5-4、前端提交锁、D2-4 离线；B1/G/F/A/D 五份冻结记录逐字节恢复并断言。
 
@@ -203,4 +213,4 @@ GPT 新增 6 项：
 
 ---
 
-状态：v2 待 GPT 复审授权；本阶段尚未改动任何代码。
+状态：v3 待 GPT 复审授权；本阶段尚未改动任何代码。
