@@ -388,20 +388,49 @@ def s11():
 
 
 def s12():
+    """S12-A：虚拟阶段一键清空，必须逐项断言（GPT H2-VERIFY-V2 裁定）。"""
     st = Stack()
     try:
-        token = st.token("openid_clear")
+        # 前置：至少一条有效绑定、两条有效会话、一条限速记录、一个虚拟数据文件
+        token1 = st.token("openid_clear")
+        token2 = st.call("POST", "/h/auth/login",
+                         body={"code": st.new_code("openid_clear")})[1]["token"]
+        st.call("POST", "/h/auth/pair",
+                body={"code": st.new_code("openid_rl_clear"), "pair_code": "WRONG-CODE-CLEAR"})
         victim = st.data_dir / "reading_progress.json"
         victim.write_text("{}", encoding="utf-8")
+
+        before = json.loads(st.auth.path.read_text(encoding="utf-8"))
+        pre_ok = (any(not b["revoked"] for b in before["bindings"])
+                  and sum(1 for s in before["sessions"] if s["revoked_at"] is None) >= 2
+                  and len(before["pairing_codes"]) >= 1
+                  and len(before["rate"]) >= 1
+                  and victim.exists())
+
         st.auth.clear_all()
         victim.unlink()
-        s1, _ = st.call("GET", "/api/reading/stories", token=token)
-        s2, d2 = st.call("POST", "/h/auth/login", body={"code": st.new_code("openid_clear")})
-        snap = st.auth.snapshot()
-        check("S12-A 虚拟阶段一键清空：auth 状态清空、会话作废、虚拟数据文件删除、绑定不自动恢复",
-              s1 == 401 and not victim.exists() and snap["pairing_codes"] == 0
-              and s2 == 403 and d2.get("error", {}).get("code") == "auth_not_bound",
-              f"s1={s1} s2={s2} codes={snap['pairing_codes']}")
+
+        after = json.loads(st.auth.path.read_text(encoding="utf-8"))
+        sessions_all_revoked = (len(after["sessions"]) >= 2
+                                and all(s["revoked_at"] is not None for s in after["sessions"]))
+        bindings_all_revoked = (len(after["bindings"]) >= 1
+                                and all(b["revoked"] for b in after["bindings"]))
+        codes_empty = after["pairing_codes"] == []
+        rate_empty = after["rate"] == {}
+        file_gone = not victim.exists()
+
+        s1, _ = st.call("GET", "/api/reading/stories", token=token1)
+        s2, _ = st.call("GET", "/api/reading/stories", token=token2)
+        s3, d3 = st.call("POST", "/h/auth/login", body={"code": st.new_code("openid_clear")})
+        relogin_code = d3.get("error", {}).get("code")
+
+        check("S12-A 虚拟阶段一键清空：逐项断言（会话全撤销/绑定全撤销/配对码清空/限速清空/文件删除/不自动恢复）",
+              pre_ok and sessions_all_revoked and bindings_all_revoked and codes_empty
+              and rate_empty and file_gone and s1 == 401 and s2 == 401
+              and s3 == 403 and relogin_code == "auth_not_bound",
+              f"pre={pre_ok} sess={sessions_all_revoked} bind={bindings_all_revoked} "
+              f"codes={codes_empty} rate={rate_empty} file={file_gone} "
+              f"tokens=({s1},{s2}) relogin=({s3},{relogin_code})")
     finally:
         st.close()
 

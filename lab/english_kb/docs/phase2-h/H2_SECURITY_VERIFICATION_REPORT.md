@@ -1,4 +1,4 @@
-# H2 虚拟数据环境安全验证报告（v2｜按 GPT H2-VERIFY-V1 裁定修订验收口径）
+# H2 虚拟数据环境安全验证报告（v3｜按 GPT H2-VERIFY-V2 裁定补齐 S12-A 逐项断言）
 
 - 日期：2026-12-25
 - 依据设计：H 设计基线 v2（镜像 `947e7dc3fa774f4376748660d8de20204d08b738`）、H2-1 设计 v4 验收口径修订（本轮同步修订；v3 镜像 `f2f17ee91d05f314ec3cbdf0e306c38a2eccc174`）
@@ -44,7 +44,7 @@ python tools/h_pairing.py revoke --auth-dir <虚拟环境 auth 目录> --openid 
 | S09 | 同一配对码并发重放：恰好一个 200、一个 403，绑定与会话各 1 | PASS |
 | S10 | 家庭已有绑定时新 OpenID 不得静默顶替 → 403 `auth_family_already_bound` | PASS |
 | S11 | 撤销后旧令牌 401，必须重新配对才可获得新令牌 | PASS |
-| **S12-A** | **虚拟阶段**一键清空：auth 状态清空（会话作废、绑定撤销、配对码与限速清空）、虚拟数据文件删除、绑定不自动恢复 | PASS |
+| **S12-A** | **虚拟阶段**一键清空（**逐项断言**）：清空前确实存在有效绑定、两条有效会话、限速记录与虚拟数据文件；清空后所有会话 `revoked_at` 非空、所有绑定 `revoked=true`、`pairing_codes` 为空、`rate` 为空、虚拟数据文件已删除、两个旧令牌均 401、原 OpenID 重登录仍 403 `auth_not_bound`（不自动恢复绑定） | PASS |
 | **S12-B** | **正式阶段**一键清空：备份加密、清理覆盖范围、备份过期清理期限 | **未执行**（本轮未实现；按 GPT 裁定不计入 PASS） |
 | S13 | 虚拟/真实数据目录硬隔离：无标记或含真实训练数据文件一律拒绝启动 | PASS |
 | S14 | 默认拒绝＋白名单四类断言（无令牌 401／白名单转发并注入／非白名单 403-404 不转发／静态与未登记路径拒绝） | PASS |
@@ -59,7 +59,7 @@ python tools/h_pairing.py revoke --auth-dir <虚拟环境 auth 目录> --openid 
 
 合计：**已执行 23 项，PASS 23，FAIL 0；未执行 1 项（S12-B，正式阶段待验收）**。未执行项不计入 PASS 总数。
 
-## 3. 本轮修订（v1 → v2，仅验收口径）
+## 3. 本轮修订（v1 → v2 → v3）
 
 按 GPT `H2-VERIFY-V1-d6c3c5c` 裁定的唯一阻断项执行：
 
@@ -68,13 +68,19 @@ python tools/h_pairing.py revoke --auth-dir <虚拟环境 auth 目录> --openid 
 3. 本报告同步口径：S12-B 标为未执行，不计入 PASS。
 4. 未实现备份系统、未扩展任何实现范围、未修改任何冻结文件、未接真实微信接口。
 
+### v2 → v3（按 GPT `H2-VERIFY-V2-8aba643` 裁定，唯一剩余阻断项）
+
+5. **只修改 `h_security_acceptance.py` 的 S12-A 断言**：清空前先构造有效绑定、两条有效会话、一条限速记录与一个虚拟数据文件；清空后逐项断言——所有会话 `revoked_at` 非空、所有绑定 `revoked=true`、`pairing_codes` 为空、`rate` 为空、虚拟数据文件已删除、两个旧令牌均 401、原 OpenID 重登录仍 403 `auth_not_bound`。
+6. 未修改 `clear_all()` 实现（GPT 明确不要求改实现）；未修改任何冻结文件；未扩展备份系统；未接真实微信接口。
+7. 本报告仅同步 S12-A 断言描述与脚本行数/字节数，验收口径不变（已执行 23 项全 PASS、未执行仍仅 S12-B）。
+
 ## 4. 新增文件（仅新增，未改动任何冻结文件）
 
 | 文件 | 行数 | 字节 | 作用 |
 | --- | --- | --- | --- |
 | `lab/english_kb/h_auth.py` | 306 | 12554 | Mock 微信身份交换、一次性配对码、OpenID→家庭绑定、短期会话令牌与撤销、限速、虚拟目录守卫 |
 | `lab/english_kb/h_gateway.py` | 242 | 10308 | 独立网关：默认拒绝＋白名单、先鉴权后白名单、`child_id` 服务端注入、只转发 127.0.0.1、无静态服务 |
-| `lab/english_kb/h_security_acceptance.py` | 646 | 26978 | S01–S20（含 S03-A/S03-B、S12-A；S12-B 标记未执行）+ X01/X02 验收脚本 |
+| `lab/english_kb/h_security_acceptance.py` | 675 | 28667 | S01–S20（含 S03-A/S03-B、S12-A 逐项断言；S12-B 标记未执行）+ X01/X02 验收脚本 |
 | `lab/english_kb/tools/h_pairing.py` | 57 | 1962 | 配对码命令行：issue / revoke / status；仅允许带虚拟标记的环境 |
 
 ## 5. GPT 裁定与本实现对应（`H2-VERIFY-V1-d6c3c5c`）
