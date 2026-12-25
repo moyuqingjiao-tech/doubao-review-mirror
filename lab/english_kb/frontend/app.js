@@ -81,6 +81,7 @@ const state = {
     },
   },
   listening: freshListening(),
+  diagnosis: freshDiagnosis(),
 };
 
 function freshExplain(storyKey) {
@@ -591,6 +592,7 @@ function renderHome() {
       <button class="secondary-btn" type="button" data-action="open-report">家长报告</button>
       <button class="secondary-btn parent-entry" type="button" data-action="open-parent">家长工作台</button>
       <button class="secondary-btn listening-entry" type="button" data-action="open-listening">听力训练</button>
+      <button class="secondary-btn diagnosis-entry" type="button" data-action="open-diagnosis">诊断与补弱</button>
     </div>
     <section class="hero card">
       <div>
@@ -1945,6 +1947,420 @@ function renderListening() {
   app.innerHTML = parts.join("");
 }
 
+// --- 第二阶段 E：诊断与补弱（诊断 GET 严格只读；补弱复用第一阶段 redo，audio_choice 复用语音门控） ---
+const DIAGNOSIS_CHILD_ID = "default";
+const DIAGNOSIS_VOICE_WAIT_MS = 1500;
+const DIAGNOSIS_DAYS_OPTIONS = [7, 30, 90];
+const DIAGNOSIS_ACTIONS = [
+  "open-diagnosis", "diagnosis-window", "diagnosis-retry", "remedy-start",
+  "remedy-play", "remedy-replay", "remedy-select", "remedy-submit", "remedy-back",
+];
+
+function freshRemedy() {
+  return {
+    wordId: "",
+    loading: false,
+    loadError: "",
+    question: null,
+    windowDays: 30,
+    remedyInfo: null,
+    voiceReady: null,
+    voiceChecking: false,
+    voiceError: "",
+    voiceName: "",
+    voiceLang: "",
+    voice: null,
+    played: false, // 只有当前题目的 utterance 触发 onend 才置 true
+    playing: false,
+    playError: "",
+    speakSeq: 0, // 每次朗读递增；旧回调据此作废
+    selected: "",
+    answerText: "",
+    submitting: false,
+    submitError: "",
+    result: null,
+    attemptId: "",
+  };
+}
+
+function freshDiagnosis() {
+  return { days: 30, loading: false, error: "", data: null, remedy: freshRemedy() };
+}
+
+function diagnosisTypeLabel(qtype) {
+  if (qtype === "en_to_zh") return "看英文写中文";
+  if (qtype === "zh_to_en") return "看中文写英文";
+  if (qtype === "audio_choice") return "听音选词";
+  if (qtype === "cloze") return "填空";
+  return String(qtype || "");
+}
+
+function diagnosisErrorMessage(err) {
+  const code = (err && err.code) || "";
+  if (code === "network_error") return "网络暂时不可用，请稍后再试。";
+  if (code === "remedy_limit_reached") return "今天的补弱已经练完了，明天再来吧。";
+  if (code === "remedy_not_weak_word") return "这个词现在不需要重练，请换一个词。";
+  if (code === "remedy_word_not_trainable") return "这个词现在还不能训练，请换一个词。";
+  if (code === "remedy_question_unavailable") return "这个词暂时出不了题，请换一个词。";
+  if (code === "remedy_question_not_found") return "这道题已经不能用了，请重新取题。";
+  if (code === "remedy_already_answered") return "这道题已经作答过了，请重新取题。";
+  if (code === "remedy_attempt_conflict") return "这次提交和之前的提交不一致，请重新取题。";
+  if (code === "invalid_attempt_id") return "提交编号无效，请重新取题。";
+  if (code === "remedy_data_corrupt" || code === "diagnosis_data_corrupt") return "训练数据暂时无法读取，请联系家长处理。";
+  if (code === "remedy_write_failed") return "训练记录暂时无法保存，请稍后再试。";
+  if (code === "diagnosis_unavailable") return "诊断暂时不可用，请稍后再试。";
+  return (err && err.message) || "服务暂时不可用，请稍后再试。";
+}
+
+function detectRemedyVoice() {
+  const R = state.diagnosis.remedy;
+  R.voiceChecking = true;
+  R.voiceError = "";
+  const synth = listeningSynth();
+  const hasUtterance = typeof window !== "undefined" && typeof window.SpeechSynthesisUtterance === "function";
+  if (!synth || !hasUtterance) {
+    R.voiceChecking = false;
+    R.voiceReady = false;
+    R.voiceError = "这个浏览器不支持语音朗读，请换用新版 Chrome 或 Edge 再来听音。";
+    if (state.view === "diagnosis") renderDiagnosis();
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const applyVoice = () => {
+      const voice = pickEnglishVoice(listeningVoices()); // 复用 C 的语音挑选，不改其实现
+      if (!voice) return false;
+      R.voice = voice;
+      R.voiceName = String(voice.name || "");
+      R.voiceLang = String(voice.lang || "");
+      R.voiceError = "";
+      return true;
+    };
+    function onVoices() {
+      if (applyVoice()) finish(true);
+    }
+    function finish(ok) {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) clearTimeout(timer);
+      if (typeof synth.removeEventListener === "function") synth.removeEventListener("voiceschanged", onVoices);
+      R.voiceChecking = false;
+      R.voiceReady = ok;
+      if (!ok) R.voiceError = "没有找到可用的英文语音，请检查本机语音设置后重试。";
+      if (state.view === "diagnosis") renderDiagnosis();
+      resolve(ok);
+    }
+    if (applyVoice()) {
+      finish(true);
+      return;
+    }
+    if (typeof synth.addEventListener === "function") synth.addEventListener("voiceschanged", onVoices);
+    timer = setTimeout(() => finish(applyVoice()), DIAGNOSIS_VOICE_WAIT_MS);
+  });
+}
+
+function stopRemedySpeech() {
+  const R = state.diagnosis.remedy;
+  R.speakSeq += 1; // 作废所有未结束的朗读回调
+  R.playing = false;
+  const synth = listeningSynth();
+  if (synth && typeof synth.cancel === "function") {
+    try {
+      synth.cancel();
+    } catch (err) {
+      // 停止失败不影响状态：旧回调已被 speakSeq 作废
+    }
+  }
+}
+
+function speakRemedyWord() {
+  const R = state.diagnosis.remedy;
+  const q = R.question;
+  if (!q || R.submitting || R.result) return;
+  const synth = listeningSynth();
+  if (!synth || typeof window.SpeechSynthesisUtterance !== "function" || !R.voice) {
+    R.playError = "没有找到可用的英文语音，请检查本机语音设置后重试。";
+    if (state.view === "diagnosis") renderDiagnosis();
+    return;
+  }
+  stopRemedySpeech(); // 切换题目/重播前先停掉上一段未结束的朗读
+  const seq = R.speakSeq;
+  const qid = q.qid;
+  const utterance = new window.SpeechSynthesisUtterance(String(q.audio_text || ""));
+  utterance.voice = R.voice; // 显式指定英文语音
+  utterance.lang = R.voiceLang || "en-US";
+  utterance.rate = 0.9;
+  R.playing = true;
+  R.playError = "";
+  const isCurrent = () => state.diagnosis.remedy === R && !!R.question && R.question.qid === qid && R.speakSeq === seq;
+  utterance.onend = () => {
+    if (!isCurrent()) return; // 上一题/上一段朗读的回调一律作废
+    R.playing = false;
+    R.played = true; // 只有当前题目的 onend 才认定「孩子听过了」
+    R.playError = "";
+    if (state.view === "diagnosis") renderDiagnosis();
+  };
+  utterance.onerror = () => {
+    if (!isCurrent()) return;
+    R.playing = false;
+    R.played = false; // 播放失败：保持未成功，禁止提交
+    R.playError = "朗读没有成功，请点「重新播放」；如果一直失败，请检查本机语音设置。";
+    if (state.view === "diagnosis") renderDiagnosis();
+  };
+  try {
+    synth.speak(utterance); // 仅调用 speak() 不算播放成功
+  } catch (err) {
+    R.playing = false;
+    R.played = false;
+    R.playError = "朗读没有成功，请点「重新播放」；如果一直失败，请检查本机语音设置。";
+  }
+  if (state.view === "diagnosis") renderDiagnosis();
+}
+
+async function loadDiagnosis(days, keepRemedy) {
+  const D = state.diagnosis;
+  if (typeof days === "number" && days > 0) D.days = days;
+  if (!keepRemedy) {
+    stopRemedySpeech();
+    D.remedy = freshRemedy();
+  }
+  D.loading = true;
+  D.error = "";
+  if (!keepRemedy) D.data = null;
+  if (state.view === "diagnosis") renderDiagnosis();
+  try {
+    const data = await apiFetch(
+      `/diagnosis?child_id=${encodeURIComponent(DIAGNOSIS_CHILD_ID)}&days=${encodeURIComponent(D.days)}`);
+    D.data = data;
+  } catch (err) {
+    D.error = diagnosisErrorMessage(err);
+  } finally {
+    D.loading = false;
+    if (state.view === "diagnosis") renderDiagnosis();
+  }
+}
+
+async function openDiagnosis() {
+  stopRemedySpeech();
+  state.error = "";
+  state.view = "diagnosis";
+  state.diagnosis = freshDiagnosis();
+  renderDiagnosis();
+  await loadDiagnosis(30, true);
+}
+
+async function startRemedy(wordId) {
+  const D = state.diagnosis;
+  stopRemedySpeech();
+  const R = freshRemedy();
+  R.wordId = String(wordId || "");
+  R.windowDays = D.days;
+  R.loading = true;
+  D.remedy = R;
+  if (state.view === "diagnosis") renderDiagnosis();
+  try {
+    // 出题与诊断使用同一个 days 窗口，避免两种统计口径
+    const data = await apiFetch(
+      `/remedy/next?child_id=${encodeURIComponent(DIAGNOSIS_CHILD_ID)}&days=${encodeURIComponent(D.days)}`,
+      { method: "POST", body: JSON.stringify({ word_id: R.wordId }) });
+    const q = data.question || null;
+    if (state.diagnosis.remedy !== R) return; // 期间已切题/离开：丢弃过期响应
+    R.question = q;
+    R.windowDays = (q && q.window_days) || D.days;
+    R.remedyInfo = (q && q.remedy) || null;
+    if (q && q.question_type === "audio_choice") await detectRemedyVoice();
+  } catch (err) {
+    if (state.diagnosis.remedy !== R) return;
+    R.loadError = diagnosisErrorMessage(err);
+  } finally {
+    R.loading = false;
+    if (state.view === "diagnosis") renderDiagnosis();
+  }
+}
+
+function selectRemedyOption(optionId) {
+  const R = state.diagnosis.remedy;
+  if (!R.question || R.result || R.submitting) return;
+  R.selected = String(optionId || "");
+  R.submitError = "";
+  if (state.view === "diagnosis") renderDiagnosis();
+}
+
+async function submitRemedyAnswer() {
+  const R = state.diagnosis.remedy;
+  const q = R.question;
+  if (!q || R.submitting || R.result) return;
+  const isOption = q.question_type === "audio_choice" || (q.options || []).length > 0;
+  if (isOption && !R.played) {
+    R.submitError = "先点「播放单词」听一遍，听到了再提交。";
+    if (state.view === "diagnosis") renderDiagnosis();
+    return;
+  }
+  const answer = isOption ? R.selected : R.answerText;
+  if (!String(answer || "").trim()) {
+    R.submitError = isOption ? "先选一个答案。" : "先写下你的答案。";
+    if (state.view === "diagnosis") renderDiagnosis();
+    return;
+  }
+  if (!R.attemptId) R.attemptId = newAttemptId(); // 稳定 ID：失败重试复用同一个
+  R.submitting = true;
+  R.submitError = "";
+  state.submitting = true; // 沿用 D2-5-2 提交挂起锁定语义
+  if (state.view === "diagnosis") renderDiagnosis();
+  try {
+    const data = await apiFetch(`/remedy/answer?child_id=${encodeURIComponent(DIAGNOSIS_CHILD_ID)}`, {
+      method: "POST",
+      body: JSON.stringify({ attempt_id: R.attemptId, qid: q.qid, user_answer: String(answer) }),
+    });
+    R.result = data.result || null;
+  } catch (err) {
+    R.submitError = diagnosisErrorMessage(err); // 保留同一个 attempt_id 供重试
+  } finally {
+    R.submitting = false;
+    state.submitting = false;
+    if (state.view === "diagnosis") renderDiagnosis();
+  }
+}
+
+function backToDiagnosis() {
+  const D = state.diagnosis;
+  if (D.remedy.submitting) return;
+  stopRemedySpeech();
+  D.remedy = freshRemedy();
+  loadDiagnosis(D.days, true); // 作答后刷新诊断数据，弱词与额度可能已变化
+}
+
+function renderDiagnosisBody(D) {
+  const data = D.data;
+  const ov = data.overview || {};
+  const accText = ov.accuracy === null || ov.accuracy === undefined ? "—" : `${Math.round(ov.accuracy * 100)}%`;
+  const types = (data.question_types || []).map((t) => {
+    let text;
+    if (!t.attempts) text = "暂无记录";
+    else if (!t.sample_sufficient) text = `样本不足（n=${t.attempts}）`;
+    else text = `${Math.round((t.accuracy || 0) * 100)}%（n=${t.attempts}）`;
+    return `<li class="diagnosis-type${t.weak ? " weak" : ""}" data-question-type="${escapeHtml(t.question_type)}">` +
+      `<span class="diagnosis-type-name">${escapeHtml(diagnosisTypeLabel(t.question_type))}</span>` +
+      `<span class="diagnosis-type-stat">${escapeHtml(text)}</span>` +
+      `${t.weak ? `<span class="diagnosis-flag">弱项</span>` : ""}</li>`;
+  }).join("");
+  const weakIds = new Set((data.weak_words || []).map((w) => String(w.word_id)));
+  const weakRows = (data.weak_words || []).length
+    ? data.weak_words.map((w) => {
+        const acc = w.accuracy === null || w.accuracy === undefined ? "—" : `${Math.round(w.accuracy * 100)}%`;
+        const action = w.trainable
+          ? `<button class="primary-btn" type="button" data-action="remedy-start" data-word-id="${escapeHtml(w.word_id)}">练这个词</button>`
+          : `<span class="diagnosis-meta">现在还不能训练</span>`;
+        return `<div class="diagnosis-word card" data-weak-word="${escapeHtml(w.word_id)}">` +
+          `<div><h4>${escapeHtml(w.word_id)}</h4>` +
+          `<div class="diagnosis-meta">${w.reason === "needs_redo" ? "待重练" : "正确率偏低"} · 累计正确率 ${escapeHtml(acc)} · 错 ${escapeHtml(w.wrong_count)} 次</div></div>` +
+          `${action}</div>`;
+      }).join("")
+    : `<div class="empty-state">现在没有需要补弱的词。</div>`;
+  const wrongRows = (data.wrong_book || []).length
+    ? data.wrong_book.map((w) => {
+        const weak = weakIds.has(String(w.word_id));
+        return `<div class="diagnosis-word card" data-wrong-word="${escapeHtml(w.word_id)}">` +
+          `<div><h4>${escapeHtml(w.word_id)}</h4>` +
+          `<div class="diagnosis-meta">错 ${escapeHtml(w.wrong_count)} 次 · ${weak ? "需要补弱" : "暂不需要重练"}</div></div></div>`;
+      }).join("")
+    : `<div class="empty-state">还没有错题。</div>`;
+  const daily = (data.daily || []).map((d) =>
+    `<li class="diagnosis-day">${escapeHtml(d.date)}：${escapeHtml(d.attempts)} 题，对 ${escapeHtml(d.correct)} 题</li>`).join("");
+  const quota = `今日补弱 ${escapeHtml(ov.remedy_used_today)} / ${escapeHtml(ov.remedy_limit)} 次`;
+  return `<section class="diagnosis-card card" data-diagnosis-view>` +
+    `<div class="diagnosis-overview">` +
+      `<div class="diagnosis-stat"><span>作答</span><strong>${escapeHtml(ov.attempts)}</strong></div>` +
+      `<div class="diagnosis-stat"><span>正确率</span><strong>${escapeHtml(accText)}</strong></div>` +
+      `<div class="diagnosis-stat"><span>练习天数</span><strong>${escapeHtml(ov.practice_days)}</strong></div>` +
+      `<div class="diagnosis-stat"><span>错词</span><strong>${escapeHtml(ov.wrong_word_count)}</strong></div>` +
+      `<div class="diagnosis-stat"><span>弱词</span><strong>${escapeHtml(ov.weak_word_count)}</strong></div>` +
+      `<div class="diagnosis-stat"><span>待复习</span><strong>${escapeHtml(ov.due_review_count)}</strong></div>` +
+    `</div>` +
+    `<p class="diagnosis-meta">${quota} · 单词正确率是累计口径，题型正确率是所选窗口口径。</p>` +
+    `<h3>题型正确率</h3><ul class="diagnosis-types">${types}</ul>` +
+    `<h3>需要补弱的词</h3><div class="diagnosis-words">${weakRows}</div>` +
+    `<h3>错题本</h3><div class="diagnosis-words">${wrongRows}</div>` +
+    `<h3>每日练习</h3><ul class="diagnosis-days">${daily || `<li class="diagnosis-day">这个窗口里还没有练习记录。</li>`}</ul>` +
+    `</section>`;
+}
+
+function renderRemedyCard(D) {
+  const R = D.remedy;
+  const q = R.question;
+  const head = `<div class="remedy-head"><h3>补弱重练 · ${escapeHtml(R.wordId)}</h3>` +
+    `<button class="secondary-btn" type="button" data-action="remedy-back"${R.submitting ? " disabled" : ""}>换一个词</button></div>`;
+  if (R.loading) {
+    return `<section class="remedy-card card" data-remedy-view>${head}<div class="empty-state">正在出题…</div></section>`;
+  }
+  if (R.loadError) {
+    return `<section class="remedy-card card" data-remedy-view>${head}` +
+      `<div class="error-banner" role="alert">${escapeHtml(R.loadError)}</div></section>`;
+  }
+  if (!q) {
+    return `<section class="remedy-card card" data-remedy-view>${head}<div class="empty-state">暂时没有题目。</div></section>`;
+  }
+  const locked = R.submitting;
+  const isOption = q.question_type === "audio_choice" || (q.options || []).length > 0;
+  let body = `<p class="remedy-prompt">${escapeHtml(q.prompt || "")}</p>`;
+  if (isOption) {
+    const options = (q.options || []).map((opt) => {
+      const id = String(opt.id || "");
+      const chosen = R.selected === id;
+      const disabled = locked || !!R.result || !R.played;
+      return `<button class="listening-option${chosen ? " selected" : ""}" type="button"` +
+        ` data-action="remedy-select" data-option-id="${escapeHtml(id)}"${disabled ? " disabled" : ""}>` +
+        `<span class="listening-option-id">${escapeHtml(id)}</span>` +
+        `<span class="listening-option-text">${escapeHtml(opt.text)}</span></button>`;
+    }).join("");
+    let playLabel = "播放单词";
+    if (R.playing) playLabel = "正在朗读…";
+    else if (R.playError) playLabel = "重新播放";
+    else if (R.played) playLabel = "再听一遍";
+    body += `<div class="remedy-actions"><button class="primary-btn" type="button" data-action="remedy-play"` +
+      `${locked || R.result || R.playing ? " disabled" : ""}>${escapeHtml(playLabel)}</button></div>` +
+      `${R.playError ? `<div class="error-banner" role="alert">${escapeHtml(R.playError)}</div>` : ""}` +
+      `${!R.played && !R.result ? `<p class="remedy-hint">先点「播放单词」听一遍，听到后再选答案。</p>` : ""}` +
+      `<div class="listening-options">${options}</div>`;
+  } else {
+    body += `<textarea class="remedy-input" data-remedy-input rows="2" maxlength="200"` +
+      `${locked || R.result ? " disabled" : ""}>${escapeHtml(R.answerText)}</textarea>`;
+  }
+  body += `${R.submitError ? `<div class="error-banner" role="alert">${escapeHtml(R.submitError)}</div>` : ""}`;
+  if (R.result) {
+    body += `<div class="remedy-result card" data-remedy-result="${R.result.is_correct ? "correct" : "wrong"}">` +
+      `<p class="remedy-result-title">${R.result.is_correct ? "答对了！" : "这次没答对。"}</p>` +
+      `<p class="diagnosis-meta">这次重练已计入单词训练进度。</p></div>` +
+      `<div class="remedy-actions"><button class="primary-btn" type="button" data-action="remedy-back">回到诊断</button></div>`;
+  } else {
+    const canSubmit = isOption ? (R.played && !!R.selected) : true;
+    body += `<div class="remedy-actions"><button class="primary-btn" type="button" data-action="remedy-submit"` +
+      `${locked || !canSubmit ? " disabled" : ""}>${locked ? "正在提交…" : "提交答案"}</button></div>`;
+  }
+  return `<section class="remedy-card card" data-remedy-view>${head}${body}</section>`;
+}
+
+function renderDiagnosis() {
+  const D = state.diagnosis;
+  const R = D.remedy;
+  const parts = [];
+  parts.push(`<div class="diagnosis-head">` +
+    `<button class="back-link" type="button" data-action="home"${R.submitting ? " disabled" : ""}>← 返回小书房</button>` +
+    `<h2>诊断与补弱</h2>` +
+    `<p class="diagnosis-note">诊断只读取训练记录，不会改动任何数据；补弱重练会计入单词训练进度。</p></div>`);
+  const windowButtons = DIAGNOSIS_DAYS_OPTIONS.map((d) =>
+    `<button class="secondary-btn${D.days === d ? " selected" : ""}" type="button" data-action="diagnosis-window"` +
+    ` data-days="${d}"${D.loading ? " disabled" : ""}>最近 ${d} 天</button>`).join("");
+  parts.push(`<div class="diagnosis-actions">${windowButtons}` +
+    `<button class="secondary-btn" type="button" data-action="diagnosis-retry"${D.loading ? " disabled" : ""}>刷新</button></div>`);
+  if (D.loading) parts.push(`<div class="empty-state card">正在读取训练记录…</div>`);
+  else if (D.error) parts.push(`<div class="error-banner" role="alert">${escapeHtml(D.error)}</div>`);
+  else if (D.data) parts.push(renderDiagnosisBody(D));
+  if (R.wordId || R.loading || R.question || R.loadError) parts.push(renderRemedyCard(D));
+  app.innerHTML = parts.join("");
+}
+
 app.addEventListener("click", (event) => {
   if (state.submitting) return;
   const target = event.target.closest("[data-action]");
@@ -1952,6 +2368,8 @@ app.addEventListener("click", (event) => {
   const action = target.dataset.action;
   // 离开听力页（切页/切题）时必须停止上一题尚未结束的朗读
   if (state.view === "listening" && !LISTENING_ACTIONS.includes(action)) stopListeningSpeech();
+  // 离开诊断页（切页/切题）时必须停止补弱题尚未结束的朗读
+  if (state.view === "diagnosis" && !DIAGNOSIS_ACTIONS.includes(action)) stopRemedySpeech();
   if (action === "generate-scene") generateScene(target.dataset.scene);
   else if (action === "open-story") openStory(target.dataset.storyId, target.dataset.version);
   else if (action === "open-attempt") openAttempt(target.dataset.attemptId);
@@ -2057,10 +2475,32 @@ app.addEventListener("click", (event) => {
     nextListeningQuestion();
   } else if (action === "listening-recheck") {
     retryListeningVoice();
+  } else if (action === "open-diagnosis") {
+    openDiagnosis();
+  } else if (action === "diagnosis-window") {
+    const rawDays = Number(target.dataset.days);
+    loadDiagnosis(rawDays > 0 ? rawDays : state.diagnosis.days, false);
+  } else if (action === "diagnosis-retry") {
+    loadDiagnosis(state.diagnosis.days, false);
+  } else if (action === "remedy-start") {
+    startRemedy(target.dataset.wordId || "");
+  } else if (action === "remedy-play" || action === "remedy-replay") {
+    speakRemedyWord();
+  } else if (action === "remedy-select") {
+    selectRemedyOption(target.dataset.optionId);
+  } else if (action === "remedy-submit") {
+    submitRemedyAnswer();
+  } else if (action === "remedy-back") {
+    backToDiagnosis();
   }
 });
 
 app.addEventListener("input", (event) => {
+  const remedyInput = event.target.closest("[data-remedy-input]");
+  if (remedyInput) {
+    state.diagnosis.remedy.answerText = remedyInput.value || "";
+    return;
+  }
   const field = event.target.closest("[data-parent-field]");
   if (field) {
     const name = field.dataset.parentField;
@@ -2101,6 +2541,7 @@ app.addEventListener("change", (event) => {
 brandHome.addEventListener("click", () => {
   if (state.submitting) return;
   stopListeningSpeech(); // 离开听力页时停止未结束的朗读
+  stopRemedySpeech(); // 离开诊断页时停止未结束的朗读
   state.error = "";
   state.view = "home";
   state.story = null;

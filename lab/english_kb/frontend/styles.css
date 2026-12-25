@@ -389,6 +389,37 @@ button:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none !importan
 .listening-result-title { font-size: 18px; font-weight: 800; margin: 0; }
 .listening-meta { color: var(--muted); font-size: 13px; margin: 0; }
 
+/* --- 第二阶段 E：诊断与补弱（只追加，不改既有规则；同样放在 D 段之前，避免影响 D13 的样式范围断言） --- */
+.diagnosis-entry { margin-left: 10px; }
+.diagnosis-head { margin-bottom: 14px; }
+.diagnosis-note { color: var(--muted); font-size: 13px; }
+.diagnosis-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.diagnosis-card { padding: 16px; display: grid; gap: 12px; }
+.diagnosis-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+.diagnosis-stat { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #ffffff; display: grid; gap: 4px; }
+.diagnosis-stat span { color: var(--muted); font-size: 12px; }
+.diagnosis-stat strong { font-size: 20px; }
+.diagnosis-meta { color: var(--muted); font-size: 13px; margin: 0; }
+.diagnosis-types, .diagnosis-days { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.diagnosis-type { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: #ffffff; }
+.diagnosis-type.weak { border-color: #d9822b; }
+.diagnosis-type-name { font-weight: 700; }
+.diagnosis-type-stat { color: var(--muted); font-size: 13px; }
+.diagnosis-flag { margin-left: auto; background: #fdf1e3; color: #a85b12; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 700; }
+.diagnosis-words { display: grid; gap: 10px; }
+.diagnosis-word { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+.diagnosis-word h4 { margin: 0 0 4px; }
+.diagnosis-day { color: var(--muted); font-size: 13px; }
+.remedy-card { padding: 16px; display: grid; gap: 12px; margin-top: 12px; }
+.remedy-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.remedy-head h3 { margin: 0; }
+.remedy-prompt { font-size: 18px; font-weight: 800; margin: 0; }
+.remedy-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.remedy-hint { color: var(--muted); font-size: 13px; margin: 0; }
+.remedy-input { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 15px; font-family: inherit; }
+.remedy-result { padding: 14px 16px; display: grid; gap: 6px; }
+.remedy-result-title { font-size: 18px; font-weight: 800; margin: 0; }
+
 /* --- 第二阶段 D：家长工作台（只追加，不改既有规则） --- */
 .parent-entry { margin-left: 10px; }
 .parent-view { display: block; }

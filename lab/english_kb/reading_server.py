@@ -23,6 +23,7 @@ from urllib.parse import unquote, urlsplit
 
 import kb
 import reading
+import reading_diagnosis
 import reading_engine as eng
 import reading_explain
 import reading_import
@@ -89,6 +90,19 @@ ERROR_MESSAGES = {
     "listening_data_corrupt": "训练数据暂时无法读取，请联系家长处理。",
     "listening_write_failed": "训练记录暂时无法保存，请稍后再试。",
     "listening_unavailable": "听力训练暂时不可用，请稍后再试。",
+    "diagnosis_invalid_request": "请求有误，请重新打开诊断页。",
+    "diagnosis_data_corrupt": "训练数据暂时无法读取，请联系家长处理。",
+    "diagnosis_unavailable": "诊断暂时不可用，请稍后再试。",
+    "remedy_invalid_request": "请求有误，请重新选一个词。",
+    "remedy_not_weak_word": "这个词现在不需要重练，请换一个词。",
+    "remedy_word_not_trainable": "这个词现在还不能训练，请换一个词。",
+    "remedy_question_not_found": "这道题已经不能用了，请重新取题。",
+    "remedy_question_unavailable": "这个词暂时出不了题，请换一个词。",
+    "remedy_already_answered": "这道题已经作答过了，请重新取题。",
+    "remedy_attempt_conflict": "这次提交和之前的提交不一致，请重新取题。",
+    "remedy_limit_reached": "今天的补弱已经练完了，明天再来吧。",
+    "remedy_data_corrupt": "训练数据暂时无法读取，请联系家长处理。",
+    "remedy_write_failed": "训练记录暂时无法保存，请稍后再试。",
     "not_found": "没有找到这个接口。",
     "internal_error": "服务暂时出错，本次没有生成故事。",
 }
@@ -384,6 +398,8 @@ class ReadingHTTPServer(ThreadingHTTPServer):
         self.listening_lock = threading.RLock()
         # 听力服务惰性创建：启动时不触碰第一阶段训练数据
         self.listening_service = None
+        # 第二阶段 E：诊断与补弱复用同一把 listening_lock（不新建、不改名），服务同样惰性创建
+        self.diagnosis_service = None
         self.record_store = reading_records.ReadingRecordStore(self.data_dir / "reading_progress.json")
         self.profile_store = reading_profile.ProfileStore(self.data_dir / "reading_profile.json")
         self.import_store = reading_import.ImportStore(self.data_dir / "reading_imports.json")
@@ -553,6 +569,8 @@ class ReadingHandler(BaseHTTPRequestHandler):
             data = _read_stories(self.server.data_dir / "reading_stories.json")
             story = find_story(data, story_id, version)
             return {"ok": True, "story": public_story(story)}
+        if path == "/api/reading/diagnosis":
+            return self._handle_diagnosis_get(query)
         raise ApiError(404, "not_found")
 
     def _handle_api_post(self, path: str, query: str = "") -> dict:
@@ -572,6 +590,10 @@ class ReadingHandler(BaseHTTPRequestHandler):
             return self._handle_listening_next(query)
         if path == "/api/reading/listening/answer":
             return self._handle_listening_answer(query)
+        if path == "/api/reading/remedy/next":
+            return self._handle_remedy_next(query)
+        if path == "/api/reading/remedy/answer":
+            return self._handle_remedy_answer(query)
         if path.startswith("/api/reading/imports/"):
             rest = path[len("/api/reading/imports/"):]
             if "\\" in rest:
@@ -1001,6 +1023,68 @@ class ReadingHandler(BaseHTTPRequestHandler):
             result = self._listening_service().answer(
                 child_id, qid=qid, selected_option_id=selected, attempt_id=attempt_id)
         except reading_listening.ListeningError as err:
+            raise ApiError(err.status, err.code) from None
+        return {"ok": True, "mode": self.server.mode, "child_id": child_id, "result": result}
+
+    # -- 第二阶段 E：诊断与补弱（诊断 GET 严格只读；补弱两个 POST，child_id 一律走 query） ----
+
+    def _diagnosis_service(self):
+        """惰性创建诊断服务；与 C 共用同一把 listening_lock，不新建、不改名。"""
+        service = getattr(self.server, "diagnosis_service", None)
+        if service is None:
+            with self.server.listening_lock:
+                service = getattr(self.server, "diagnosis_service", None)
+                if service is None:
+                    service = reading_diagnosis.DiagnosisService(lock=self.server.listening_lock)
+                    self.server.diagnosis_service = service
+        return service
+
+    def _diagnosis_child_id(self, query: str, code: str) -> str:
+        """child_id 只认 query（由 _parse_child_id 解析并校验），不读 body。"""
+        try:
+            return _parse_child_id(query)
+        except ApiError:
+            raise ApiError(400, code) from None
+
+    def _handle_diagnosis_get(self, query: str) -> dict:
+        child_id = self._diagnosis_child_id(query, "diagnosis_invalid_request")
+        try:
+            days = reading_diagnosis.parse_days(query, code="diagnosis_invalid_request")
+            result = self._diagnosis_service().diagnosis(child_id, days=days)
+        except reading_diagnosis.DiagnosisError as err:
+            raise ApiError(err.status, err.code) from None
+        return {"ok": True, "mode": self.server.mode, **result}
+
+    def _handle_remedy_next(self, query: str) -> dict:
+        body = self._read_json_body()
+        child_id = self._diagnosis_child_id(query, "remedy_invalid_request")
+        # body 里的 child_id 可以省略；若提供，必须与 query 解析值一致（不允许只校验 body）
+        if "child_id" in body and body.get("child_id") != child_id:
+            raise ApiError(400, "remedy_invalid_request")
+        word_id = body.get("word_id")
+        try:
+            days = reading_diagnosis.parse_days(query, code="remedy_invalid_request")
+            result = self._diagnosis_service().next_question(child_id, word_id, days=days)
+        except reading_diagnosis.DiagnosisError as err:
+            raise ApiError(err.status, err.code) from None
+        return {"ok": True, "mode": self.server.mode, "child_id": child_id, "question": result}
+
+    def _handle_remedy_answer(self, query: str) -> dict:
+        body = self._read_json_body()
+        child_id = self._diagnosis_child_id(query, "remedy_invalid_request")
+        if "child_id" in body and body.get("child_id") != child_id:
+            raise ApiError(400, "remedy_invalid_request")
+        attempt_id = body.get("attempt_id")
+        if not isinstance(attempt_id, str) or not ATTEMPT_ID_RE.fullmatch(attempt_id):
+            raise ApiError(400, "invalid_attempt_id")
+        qid = body.get("qid")
+        user_answer = body.get("user_answer")
+        if not isinstance(qid, str) or not qid or not isinstance(user_answer, str) or not user_answer:
+            raise ApiError(400, "remedy_invalid_request")
+        try:
+            result = self._diagnosis_service().answer(
+                child_id, qid=qid, user_answer=user_answer, attempt_id=attempt_id)
+        except reading_diagnosis.DiagnosisError as err:
             raise ApiError(err.status, err.code) from None
         return {"ok": True, "mode": self.server.mode, "child_id": child_id, "result": result}
 
